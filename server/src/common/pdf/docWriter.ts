@@ -1,4 +1,5 @@
-import { PDFDocument, PDFFont, PDFPage, StandardFonts, rgb, RGB } from 'pdf-lib';
+import { PDFDocument, PDFFont, PDFImage, PDFPage, StandardFonts, rgb, RGB } from 'pdf-lib';
+import { HOSPITAL_EMBLEM_PNG_BASE64 } from './hospitalEmblem.js';
 
 // Shared PDF building blocks (A4 layout, hospital colours, text safety) for every generated report.
 
@@ -93,19 +94,13 @@ export const gradientBar = (page: PDFPage, x: number, y: number, w: number, h: n
 };
 
 /** A simple vector mark (not the hospital's real crest, which this app has no artwork for). */
-export const drawMark = (page: PDFPage, cx: number, cy: number, r: number): void => {
-  page.drawEllipse({ x: cx, y: cy, xScale: r, yScale: r, color: ACCENT });
-  const barW = r * 0.42;
-  const barLen = r * 1.15;
-  page.drawRectangle({ x: cx - barW / 2, y: cy - barLen / 2, width: barW, height: barLen, color: WHITE });
-  page.drawRectangle({ x: cx - barLen / 2, y: cy - barW / 2, width: barLen, height: barW, color: WHITE });
-};
-
 export class DocWriter {
   doc!: PDFDocument;
   regular!: PDFFont;
   bold!: PDFFont;
   mono!: PDFFont;
+  /** The hospital emblem for the letterhead. */
+  emblem!: PDFImage;
   page!: PDFPage;
   y = PAGE_H - MARGIN;
 
@@ -115,6 +110,7 @@ export class DocWriter {
     w.regular = await w.doc.embedFont(StandardFonts.Helvetica);
     w.bold = await w.doc.embedFont(StandardFonts.HelveticaBold);
     w.mono = await w.doc.embedFont(StandardFonts.Courier);
+    w.emblem = await w.doc.embedPng(Buffer.from(HOSPITAL_EMBLEM_PNG_BASE64, 'base64'));
     w.addPage();
     return w;
   }
@@ -349,14 +345,20 @@ export class DocWriter {
     const gap = 10;
     const boxW = (CONTENT_W - gap * (cols - 1)) / cols;
     const rows = Math.ceil(items.length / cols);
-    this.ensureSpace(rows * (boxH + gap));
-    const top = this.y;
-    items.forEach(([label, value], i) => {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      this.infoBox(MARGIN + col * (boxW + gap), top - row * (boxH + gap), boxW, boxH, label, value);
-    });
-    this.y = top - rows * (boxH + gap) + gap;
+    // A row grows when any of its values wraps to a second line, so the text stays inside the box
+    const lineCount = (value: string) => Math.min(2, this.wrap(value, this.bold, 11, boxW - 20).length);
+    const rowH = Array.from({ length: rows }, (_, r) =>
+      Math.max(...items.slice(r * cols, r * cols + cols).map(([, v]) => (lineCount(v) > 1 ? boxH + 12 : boxH)))
+    );
+    this.ensureSpace(rowH.reduce((a, h) => a + h + gap, 0));
+    let rowTop = this.y;
+    for (let r = 0; r < rows; r++) {
+      items.slice(r * cols, r * cols + cols).forEach(([label, value], col) => {
+        this.infoBox(MARGIN + col * (boxW + gap), rowTop, boxW, rowH[r], label, value);
+      });
+      rowTop -= rowH[r] + gap;
+    }
+    this.y = rowTop + gap;
   }
 
   /** A small rounded status chip, inline at the given x (unlike `pill`, which always starts a new line at the margin). */
@@ -375,20 +377,24 @@ export const drawLetterhead = (w: DocWriter, taglineText: string, subTaglineText
   gradientBar(w.page, 18, PAGE_H - 24, PAGE_W - 36, 5, ACCENT, GOLD);
   w.y = PAGE_H - 50;
 
-  drawMark(w.page, MARGIN + 18, w.y - 13, 17);
+  // Emblem to the left of the hospital name, spanning its three lines
+  const emblemH = 46;
+  const emblemW = (w.emblem.width / w.emblem.height) * emblemH;
+  w.page.drawImage(w.emblem, { x: MARGIN + 20 - emblemW / 2, y: w.y - 33, width: emblemW, height: emblemH });
   w.text('ADHIPARASAKTHI HOSPITALS', MARGIN + 46, 15, w.bold, ACCENT);
   w.y -= 16;
   w.text('A clinical division of Melmaruvathur Adhiparasakthi Institute of Medical Sciences and Research', MARGIN + 46, 8, w.regular, MUTED);
   w.y -= 11;
   w.text('G.S.T. Road, Melmaruvathur – 603 319   |   Phone: 044-2752 8528   |   Toll Free: 1800 599 0999   |   www.mapims.org', MARGIN + 46, 8, w.regular, MUTED);
 
+  // Both right-hand lines sit above the address lines, so a long tagline never runs into them
   const taglineTopY = PAGE_H - 50;
   const tagline = pdfSafe(taglineText);
   const taglineW = w.bold.widthOfTextAtSize(tagline, 13);
-  w.page.drawText(tagline, { x: MARGIN + CONTENT_W - taglineW, y: taglineTopY - 2, size: 13, font: w.bold, color: ACCENT });
+  w.page.drawText(tagline, { x: MARGIN + CONTENT_W - taglineW, y: taglineTopY + 6, size: 13, font: w.bold, color: ACCENT });
   const subTagline = pdfSafe(subTaglineText);
   const subTaglineW = w.regular.widthOfTextAtSize(subTagline, 7.5);
-  w.page.drawText(subTagline, { x: MARGIN + CONTENT_W - subTaglineW, y: taglineTopY - 15, size: 7.5, font: w.regular, color: MUTED });
+  w.page.drawText(subTagline, { x: MARGIN + CONTENT_W - subTaglineW, y: taglineTopY - 6, size: 7.5, font: w.regular, color: MUTED });
 
   w.y -= 16;
   w.divider();

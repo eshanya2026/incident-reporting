@@ -75,12 +75,13 @@ const buildIncidentReportPdf = async (data: ReportData): Promise<Uint8Array> => 
   const chipWidths = chips.map(([label]) => w.bold.widthOfTextAtSize(pdfSafe(label), 9) + 16);
   const totalChipsW = chipWidths.reduce((a, b) => a + b, 0) + (chips.length - 1) * 8;
   let chipX = MARGIN + CONTENT_W - totalChipsW;
-  w.y = headerY;
+  // Chips centred on the incident number's line, so they stay clear of the title below
+  w.y = headerY + 10;
   chips.forEach(([label, key], i) => {
     const used = w.chipAt(chipX, label, key);
     chipX += used + 8;
   });
-  w.y = headerY - 20;
+  w.y = headerY - 24;
   w.paragraph(incident.title, { size: 12.5 });
   w.spacer(8);
 
