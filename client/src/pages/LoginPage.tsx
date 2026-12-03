@@ -60,53 +60,57 @@ export default function LoginPage() {
   };
 
   const inputClass =
-    'w-full px-4 py-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm text-[#172033] placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#5C1A22]/20 focus:border-[#5C1A22] transition';
+    'w-full px-4 py-3.5 bg-white border border-[#E2E8F0] rounded-xl text-base sm:text-sm text-[#172033] placeholder-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#5C1A22]/20 focus:border-[#5C1A22] transition';
 
   return (
-    <div className="min-h-screen bg-white p-3 sm:p-5 text-[#172033]">
+    <div className="min-h-[100dvh] bg-white sm:p-5 text-[#172033]">
       {/* Full-screen brand panel */}
-      <div className="relative min-h-[calc(100vh-1.5rem)] sm:min-h-[calc(100vh-2.5rem)] rounded-3xl brand-gradient shadow-[0_24px_50px_-20px_rgba(61,15,22,0.55)] overflow-hidden flex flex-col lg:flex-row lg:items-center lg:justify-center lg:gap-12 xl:gap-20 lg:px-10">
+      <div className="relative min-h-[100dvh] sm:min-h-[calc(100vh-2.5rem)] sm:rounded-3xl brand-gradient shadow-[0_24px_50px_-20px_rgba(61,15,22,0.55)] overflow-hidden flex flex-col lg:flex-row lg:items-center lg:justify-center lg:gap-12 xl:gap-20 lg:px-10">
         {/* Decorative circles */}
         <div className="animate-fade-in absolute -top-[30%] right-[8%] w-[55vw] max-w-[820px] aspect-square rounded-full bg-white/[0.06] pointer-events-none"></div>
         <div className="animate-fade-in absolute -bottom-[38%] -left-[8%] w-[46vw] min-w-[320px] max-w-[760px] aspect-square rounded-full bg-gradient-to-br from-[#9C3A42]/50 via-[#6E2129]/60 to-[#200809]/70 shadow-[0_0_80px_rgba(0,0,0,0.15)] pointer-events-none"></div>
 
         {/* Welcome copy */}
-        <div className="relative z-10 text-white px-8 pt-14 pb-6 sm:px-14 lg:p-0 lg:w-[42%] lg:max-w-[520px]">
+        <div className="relative z-10 text-white text-center sm:text-left px-6 pt-9 pb-7 sm:px-14 sm:pt-14 sm:pb-6 lg:p-0 lg:w-[42%] lg:max-w-[520px]">
           {/* Logo on a light plate so the red artwork stays legible on the red panel */}
           <div
             style={delay(150)}
-            className="animate-fade-in-up inline-block bg-gradient-to-br from-white to-[#FAF3EC] rounded-2xl p-3 sm:p-3.5 shadow-[0_12px_30px_-10px_rgba(32,8,9,0.5)] ring-1 ring-white/60"
+            className="animate-fade-in-up inline-block bg-gradient-to-br from-white to-[#FAF3EC] rounded-2xl p-2.5 sm:p-3.5 shadow-[0_12px_30px_-10px_rgba(32,8,9,0.5)] ring-1 ring-white/60"
           >
             <img
               src="/logo.png"
               alt="Adhiparasakthi Hospital"
-              className="block w-36 sm:w-40 xl:w-48 h-auto"
+              className="block w-32 sm:w-40 xl:w-48 h-auto"
             />
           </div>
 
         
-          <div style={delay(420)} className="animate-fade-in-up mt-5">
-            <BrandLogo tone="dark" delay={900} className="text-[32px] sm:text-[40px] xl:text-[50px]" />
+          <div style={delay(420)} className="animate-fade-in-up mt-4 sm:mt-5">
+            <BrandLogo tone="dark" delay={900} className="text-[28px] sm:text-[40px] xl:text-[50px]" />
           </div>
           <p
             style={delay(540)}
-            className="animate-fade-in-up mt-4 text-sm xl:text-base text-white/85 leading-relaxed max-w-md"
+            className="animate-fade-in-up hidden sm:block mt-4 text-sm xl:text-base text-white/85 leading-relaxed max-w-md"
           >
             Adhiparasakthi Hospitals&rsquo; incident reporting &amp; patient safety portal. Sign in to
             report, review and resolve incidents &mdash; every report you raise makes care better for the
             next patient.
           </p>
+          {/* Phones: one short line instead of the paragraph, so the sign-in form is on screen */}
+          <p style={delay(540)} className="animate-fade-in-up sm:hidden mt-2 text-[13px] text-white/80">
+            Adhiparasakthi Hospitals &middot; Patient safety portal
+          </p>
         </div>
 
         {/* Sign-in card */}
-        <div className="relative z-10 px-4 pb-8 sm:px-14 lg:p-0 lg:w-[44%] lg:max-w-[560px] lg:min-w-[420px]">
+        <div className="relative z-10 flex-1 flex flex-col sm:flex-none sm:block sm:px-14 sm:pb-8 lg:p-0 lg:w-[44%] lg:max-w-[560px] lg:min-w-[420px]">
           <div
             style={delay(250)}
-            className="animate-fade-in-up bg-white rounded-3xl shadow-[0_24px_60px_-15px_rgba(15,23,42,0.4)] px-7 py-9 sm:px-10 sm:py-11 xl:px-12 xl:py-14"
+            className="animate-fade-in-up flex-1 bg-white rounded-t-[28px] sm:rounded-3xl shadow-[0_24px_60px_-15px_rgba(15,23,42,0.4)] px-6 pt-8 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:px-10 sm:py-11 xl:px-12 xl:py-14"
           >
             <h2
               style={delay(500)}
-              className="animate-fade-in-up text-3xl xl:text-4xl font-extrabold tracking-wide text-[#3D0F16]"
+              className="animate-fade-in-up text-2xl sm:text-3xl xl:text-4xl font-extrabold tracking-wide text-[#3D0F16]"
             >
               Sign in
             </h2>
@@ -114,7 +118,7 @@ export default function LoginPage() {
               Use your username or employee ID to sign in.
             </p>
 
-            <form onSubmit={handleLogin} className="mt-7 space-y-4">
+            <form onSubmit={handleLogin} className="mt-6 sm:mt-7 space-y-4">
               {error && (
                 <div className="p-3 bg-[#FAF3EC] border border-[#F4E6D7] text-[#7A2430] rounded-xl text-sm flex items-center space-x-2">
                   <AlertCircle className="w-5 h-5 shrink-0" />
@@ -162,9 +166,9 @@ export default function LoginPage() {
 
               <div
                 style={delay(820)}
-                className="animate-fade-in-up flex items-center justify-between text-xs"
+                className="animate-fade-in-up flex items-center justify-between text-[13px] sm:text-xs"
               >
-                <label className="flex items-center gap-2 cursor-pointer select-none text-[#172033]">
+                <label className="flex items-center gap-2 py-1.5 cursor-pointer select-none text-[#172033]">
                   <input
                     type="checkbox"
                     checked={remember}
@@ -182,7 +186,7 @@ export default function LoginPage() {
                     setError('');
                     setInfo('Please contact the Quality Department to reset your password.');
                   }}
-                  className="text-[#172033] hover:text-[#7A2430] transition cursor-pointer"
+                  className="py-1.5 text-[#172033] hover:text-[#7A2430] transition cursor-pointer"
                 >
                   Forgot Password?
                 </button>
@@ -203,7 +207,7 @@ export default function LoginPage() {
               </button>
             </form>
 
-            <p style={delay(980)} className="animate-fade-in-up mt-8 text-[12.5px] text-[#64748B]">
+            <p style={delay(980)} className="animate-fade-in-up mt-7 sm:mt-8 text-center sm:text-left text-[12.5px] text-[#64748B]">
               Don&rsquo;t have an account?{' '}
               <span className="font-semibold text-[#3D0F16]">Contact the Quality Department.</span>
             </p>
