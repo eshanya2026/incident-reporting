@@ -491,8 +491,12 @@ export const bulkImportUsers = async (req: Request, res: Response, next: NextFun
           if (item.email) existing.email = item.email;
           if (item.designation) existing.designation = item.designation;
           if (item.phone) existing.phone = item.phone;
-          if (departmentDoc) existing.departmentId = departmentDoc._id;
-          if (targetRole) existing.roles = [targetRole._id as any];
+          // A department's current HOD keeps their role and department: a file listing them as Staff
+          // would otherwise demote them while the department still points to them. Move an HOD on
+          // the Departments screen instead.
+          const headsDepartment = await Department.exists({ hodUserId: existing._id });
+          if (departmentDoc && !headsDepartment) existing.departmentId = departmentDoc._id;
+          if (targetRole && !headsDepartment) existing.roles = [targetRole._id as any];
           if (item.password) {
             existing.passwordHash = await hashPassword(item.password);
           }

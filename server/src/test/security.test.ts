@@ -618,4 +618,48 @@ describe.skipIf(!MONGO_URI)('Security and confidentiality (HTTP, MongoDB)', () =
       await User.updateMany({ _id: { $in: people.map((k) => ids[k]) } }, { $unset: { whatsappNumber: 1 } });
     }
   });
+
+  it('an HOD keeps their department and HOD link through first sign-in, a partial edit and a bulk import', async () => {
+    const [deptD, deptE] = await Department.create([
+      { code: 'SECD', name: 'Ward D' },
+      { code: 'SECE', name: 'Ward E' },
+    ]);
+    // Made HOD of Ward D by an admin before they ever signed in
+    await makeUser('freshHod', ROLE_CODES.STAFF, { departmentId: ids.deptC, mustCompleteProfile: true });
+    expect((await api(tokens.admin).patch(`/api/v1/departments/${deptD._id}`, { hodUserId: ids.freshHod })).status).toBe(200);
+
+    // At first sign-in they pick another department: they stay in the one they head
+    const { token } = await signIn('freshhod');
+    const done = await api(token).post('/api/v1/auth/complete-profile', {
+      departmentId: ids.deptC,
+      designation: 'Head of Ward D',
+      newPassword: 'Another#Pass2026',
+      confirmPassword: 'Another#Pass2026',
+    });
+    expect(done.status, JSON.stringify(done.body)).toBe(200);
+    const hodRole = roleId[ROLE_CODES.HOD];
+    let fresh = await User.findById(ids.freshHod);
+    expect(String(fresh!.departmentId)).toBe(String(deptD._id));
+    expect(fresh!.roles.map(String)).toContain(hodRole);
+    expect(String((await Department.findById(deptD._id))!.hodUserId)).toBe(ids.freshHod);
+
+    // A bulk import listing them as Staff of another department does not demote them
+    const bulk = await api(tokens.admin).post('/api/v1/users/bulk-import', {
+      updateExisting: true,
+      users: [{ employeeId: 'E-freshHod', name: 'User freshHod', departmentCode: 'SECC', roleCode: 'STAFF' }],
+    });
+    expect(bulk.status, JSON.stringify(bulk.body)).toBe(200);
+    fresh = await User.findById(ids.freshHod);
+    expect(String(fresh!.departmentId)).toBe(String(deptD._id));
+    expect(fresh!.roles.map(String)).toContain(hodRole);
+    expect(String((await Department.findById(deptD._id))!.hodUserId)).toBe(ids.freshHod);
+
+    // An Intimation Member made HOD keeps both roles when an admin only changes their phone
+    await makeUser('imHod', ROLE_CODES.INTIMATION_MEMBER);
+    expect((await api(tokens.admin).patch(`/api/v1/departments/${deptE._id}`, { hodUserId: ids.imHod })).status).toBe(200);
+    expect((await api(tokens.admin).patch(`/api/v1/users/${ids.imHod}`, { whatsappNumber: '9876500099' })).status).toBe(200);
+    const im = await User.findById(ids.imHod);
+    expect(im!.roles.map(String).sort()).toEqual([hodRole, roleId[ROLE_CODES.INTIMATION_MEMBER]].sort());
+    expect(String((await Department.findById(deptE._id))!.hodUserId)).toBe(ids.imHod);
+  });
 });

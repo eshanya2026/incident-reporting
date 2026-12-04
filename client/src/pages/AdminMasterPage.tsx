@@ -305,20 +305,48 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
     setShowUserModal(true);
   };
 
-  const openEditUser = (u: any) => {
+  // The form's starting values, so a save sends only what was changed: a stale list (another admin
+  // or the Departments screen changed this person meanwhile) or a second role the form cannot show
+  // is never written back over the current record.
+  const [editingStart, setEditingStart] = useState<Record<string, any> | null>(null);
+
+  const fillEditForm = (u: any) => {
+    // Shown role: HOD when they have it (it carries the department link), else their first role
+    const shownRole = u.roles?.find((r: any) => r.code === 'HOD') || u.roles?.[0];
+    const start = {
+      name: u.name,
+      email: u.email || '',
+      designation: u.designation || '',
+      whatsappNumber: toLocalMobile(u.whatsappNumber),
+      deptId: u.departmentId?._id || '',
+      roleId: shownRole?._id || '',
+      status: u.status,
+    };
     setEditingUser(u);
+    setEditingStart(start);
     setEmpId(u.employeeId);
-    setName(u.name);
-    setEmail(u.email || '');
+    setName(start.name);
+    setEmail(start.email);
     setUsername(u.username);
     setPassword('');
-    setDesignation(u.designation || '');
-    setWhatsappNumber(toLocalMobile(u.whatsappNumber));
-    setDeptId(u.departmentId?._id || '');
-    setRoleId(u.roles?.[0]?._id || '');
-    setUserStatus(u.status);
+    setDesignation(start.designation);
+    setWhatsappNumber(start.whatsappNumber);
+    setDeptId(start.deptId);
+    setRoleId(start.roleId);
+    setUserStatus(start.status);
     setReplaceHod(false);
+  };
+
+  const openEditUser = async (u: any) => {
+    fillEditForm(u);
     setShowUserModal(true);
+    // Refill from the server: the list on screen may be minutes old
+    try {
+      const res: any = await api.get(`/users/${u._id}`);
+      if (res?.data?._id === u._id) fillEditForm(res.data);
+    } catch {
+      /* keep the list's values; the save still sends only what changed */
+    }
   };
 
   const handleSaveUser = async (e: React.FormEvent) => {
@@ -346,7 +374,17 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
         replaceDepartmentHod: replaceHod,
       };
       if (editingUser) {
-        await api.patch(`/users/${editingUser._id}`, { ...common, status: userStatus });
+        const start = editingStart || {};
+        const changes: Record<string, any> = {};
+        if (name !== start.name) changes.name = name;
+        if (email !== start.email) changes.email = email;
+        if (designation !== start.designation) changes.designation = designation;
+        if (whatsappNumber !== start.whatsappNumber) changes.whatsappNumber = whatsappNumber;
+        if (deptId !== start.deptId) changes.departmentId = deptId || null;
+        if (roleId !== start.roleId) changes.roles = [roleId];
+        if (userStatus !== start.status) changes.status = userStatus;
+        if (replaceHod) changes.replaceDepartmentHod = true;
+        await api.patch(`/users/${editingUser._id}`, changes);
       } else {
         await api.post('/users', { ...common, employeeId: empId, username, password });
       }
@@ -1150,6 +1188,12 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
                   searchPlaceholder="Search roles..."
                   className="w-full px-3 py-1.5 bg-slate-50 border border-clinicalBorder rounded-lg text-xs focus:ring-2 focus:ring-brandRed-500/20 focus:border-maroon-600 focus:bg-white transition"
                 />
+                {editingUser && (editingUser.roles?.length ?? 0) > 1 && (
+                  <p className="mt-1 text-[11.5px] text-clinicalText-muted">
+                    Also has: {editingUser.roles.filter((r: any) => r._id !== editingStart?.roleId).map((r: any) => r.name).join(', ')}. These are kept
+                    unless you choose a different role here, which replaces all of them.
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-semibold text-clinicalText-secondary mb-1">Employee ID *</label>

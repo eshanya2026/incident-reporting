@@ -67,6 +67,14 @@ export default function CompleteProfilePage() {
         .sort((a, b) => a.label.localeCompare(b.label)),
     [deptData]
   );
+  // An HOD's department is fixed: it is the one they head (only an admin can move them)
+  const headedDept = useMemo(
+    () => (((deptData as any)?.data ?? []) as any[]).find((d) => (d.hodUserId?._id ?? d.hodUserId) === user?.id),
+    [deptData, user?.id]
+  );
+  useEffect(() => {
+    if (headedDept && departmentId !== headedDept._id) setDepartmentId(headedDept._id);
+  }, [headedDept, departmentId]);
 
   if (!isAuthenticated || !user) return <Navigate to="/login" replace />;
   if (!user.mustCompleteProfile) return <Navigate to="/" replace />;
@@ -182,17 +190,26 @@ export default function CompleteProfilePage() {
                 <label className={label} htmlFor="cp-department">
                   Department <span className="text-[#B5484F]">*</span>
                 </label>
-                <SearchableSelect
-                  id="cp-department"
-                  containerClassName="block w-full"
-                  className={inputClass + ' text-left'}
-                  value={departmentId}
-                  onChange={setDepartmentId}
-                  options={departmentOptions}
-                  placeholder={deptLoading ? 'Loading departments…' : 'Select your department'}
-                  searchPlaceholder="Search departments…"
-                />
-                {!departmentId && !deptLoading && <p className={hint}>Your department was not in our records. Please choose it.</p>}
+                {headedDept ? (
+                  <>
+                    <div id="cp-department" className={inputClass + ' bg-slate-50 text-left'}>
+                      {headedDept.name}
+                    </div>
+                    <p className={hint}>You are the HOD of this department. To change it, please contact the Quality Department.</p>
+                  </>
+                ) : (
+                  <SearchableSelect
+                    id="cp-department"
+                    containerClassName="block w-full"
+                    className={inputClass + ' text-left'}
+                    value={departmentId}
+                    onChange={setDepartmentId}
+                    options={departmentOptions}
+                    placeholder={deptLoading ? 'Loading departments…' : 'Select your department'}
+                    searchPlaceholder="Search departments…"
+                  />
+                )}
+                {!headedDept && !departmentId && !deptLoading && <p className={hint}>Your department was not in our records. Please choose it.</p>}
               </div>
 
               <div className="sm:col-span-2">

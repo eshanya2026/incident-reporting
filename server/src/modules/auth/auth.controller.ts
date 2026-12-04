@@ -345,8 +345,12 @@ export const completeProfile = async (req: Request, res: Response, next: NextFun
     if (!user) throw AppError.notFound('User not found');
     if (!user.mustCompleteProfile) throw AppError.conflict('Your details are already complete');
 
-    const department = await Department.findById(data.departmentId).select('_id active');
-    if (!department || (department as any).active === false) throw AppError.badRequest('Select your department');
+    // Someone already made a department's HOD stays in that department: letting them pick another
+    // here would split their HOD link from their department (and the next admin save would then
+    // break the link altogether). Only an admin moves an HOD, from the Departments screen.
+    const headed = await Department.findOne({ hodUserId: user._id }).select('_id active');
+    const department = headed ?? (await Department.findById(data.departmentId).select('_id active'));
+    if (!department || (!headed && (department as any).active === false)) throw AppError.badRequest('Select your department');
 
     if (data.newPassword === COMMON_STAFF_PASSWORD || (await comparePassword(data.newPassword, user.passwordHash))) {
       throw AppError.badRequest('Choose a new password, different from the one you were given');
