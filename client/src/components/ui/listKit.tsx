@@ -15,12 +15,21 @@ export function TabBar<K extends string>({
   active,
   onChange,
 }: {
-  tabs: ReadonlyArray<{ key: K; label: string; count?: number }>;
+  /** shortLabel: shown instead of label on phones, where the tabs share the screen width. */
+  tabs: ReadonlyArray<{ key: K; label: string; shortLabel?: string; count?: number }>;
   active: K;
   onChange: (key: K) => void;
 }) {
+  // Phones: every tab stays fully visible in one row of equal columns (count under the label)
+  // instead of a row that scrolls sideways with the last tabs cut off. Five or more tabs go
+  // three per row.
+  const n = tabs.length;
+  const phoneCols = ['grid-cols-1', 'grid-cols-1', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4'][n] ?? 'grid-cols-3';
   return (
-    <div role="tablist" className="inline-flex max-w-full overflow-x-auto p-1 gap-1 bg-slate-100/90 border border-slate-200/70 rounded-2xl">
+    <div
+      role="tablist"
+      className={`grid ${phoneCols} w-full sm:inline-flex sm:w-auto max-w-full sm:overflow-x-auto scrollbar-none p-1 gap-1 bg-slate-100/90 border border-slate-200/70 rounded-2xl`}
+    >
       {tabs.map((t) => {
         const isActive = t.key === active;
         return (
@@ -29,17 +38,28 @@ export function TabBar<K extends string>({
             role="tab"
             aria-selected={isActive}
             type="button"
-            onClick={() => onChange(t.key)}
-            className={`flex items-center gap-2 px-4 h-10 rounded-xl text-sm whitespace-nowrap transition cursor-pointer ${
+            onClick={(e) => {
+              onChange(t.key);
+              // Wider screens where the row still scrolls: bring a half-hidden tab fully into view
+              e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+            }}
+            className={`flex flex-col sm:flex-row min-w-0 sm:shrink-0 items-center justify-center sm:justify-start gap-1 sm:gap-2 px-1 sm:px-4 py-1.5 sm:py-0 min-h-10 sm:h-10 rounded-xl text-[13px] sm:text-sm leading-tight text-center sm:whitespace-nowrap transition cursor-pointer ${
               isActive
                 ? 'bg-white text-[#5C1A22] font-bold shadow-[0_2px_8px_-2px_rgba(15,23,42,0.18)]'
                 : 'text-slate-600 font-medium hover:text-[#5C1A22] hover:bg-white/60'
             }`}
           >
-            {t.label}
+            {t.shortLabel ? (
+              <>
+                <span className="min-w-0 sm:hidden">{t.shortLabel}</span>
+                <span className="min-w-0 hidden sm:inline">{t.label}</span>
+              </>
+            ) : (
+              <span className="min-w-0">{t.label}</span>
+            )}
             {t.count !== undefined && (
               <span
-                className={`min-w-[22px] px-1.5 py-0.5 rounded-full text-[11.5px] font-bold text-center ${
+                className={`shrink-0 min-w-[22px] px-1.5 py-px sm:py-0.5 rounded-full text-[11px] sm:text-[11.5px] font-bold text-center ${
                   isActive ? 'bg-gradient-to-br from-[#7A2430] to-[#5C1A22] text-white' : 'bg-white text-slate-500 border border-slate-200'
                 }`}
               >
@@ -215,15 +235,15 @@ export function StatTile({
 }) {
   const t = STAT_TONES[tone];
   return (
-    <div className="relative bg-white rounded-2xl border border-slate-200 shadow-card p-4 pl-5 overflow-hidden flex items-center justify-between gap-3">
+    <div className="relative bg-white rounded-2xl border border-slate-200 shadow-card p-3.5 pl-4 sm:p-4 sm:pl-5 overflow-hidden flex items-center justify-between gap-3">
       <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: t.bar }}></span>
       <div className="min-w-0">
-        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide truncate">{label}</p>
-        <p className="text-3xl font-extrabold text-slate-900 mt-1 leading-none">{value}</p>
-        {hint && <p className="text-xs text-slate-400 mt-1.5">{hint}</p>}
+        <p className="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wide leading-snug sm:truncate">{label}</p>
+        <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1 leading-none">{value}</p>
+        {hint && <p className="text-xs text-slate-400 mt-1.5 leading-snug">{hint}</p>}
       </div>
       {Icon && (
-        <span className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center" style={{ background: t.tint, color: t.text }}>
+        <span className="hidden sm:flex w-11 h-11 shrink-0 rounded-xl items-center justify-center" style={{ background: t.tint, color: t.text }}>
           <Icon className="w-5 h-5" />
         </span>
       )}

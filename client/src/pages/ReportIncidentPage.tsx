@@ -479,7 +479,7 @@ export default function ReportIncidentPage() {
   };
 
   return (
-    <div className="space-y-6 text-clinicalText-primary">
+    <div className="space-y-4 sm:space-y-6 text-clinicalText-primary">
       <PageHeader
         icon={ShieldAlert}
         title="Report Hospital Safety Incident / Near Miss"
@@ -1181,9 +1181,9 @@ export default function ReportIncidentPage() {
           </Section>
 
           {/* Floating action bar */}
-          <div className="sticky bottom-4 z-30">
-            <div className="bg-white/90 backdrop-blur-md border border-slate-200 rounded-2xl shadow-[0_12px_32px_-8px_rgba(15,23,42,0.25)] px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
-              <div className="min-w-0 text-sm">
+          <div className="sticky bottom-3 sm:bottom-4 z-30" style={{ marginBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+            <div className="bg-white/90 backdrop-blur-md border border-slate-200 rounded-2xl shadow-[0_12px_32px_-8px_rgba(15,23,42,0.25)] px-3 sm:px-5 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 justify-between">
+              <div className="min-w-0 text-[13px] sm:text-sm">
                 {success ? (
                   <p className="flex items-center gap-2 font-semibold text-emerald-700">
                     <CheckCircle2 className="w-5 h-5 shrink-0" />
@@ -1209,18 +1209,18 @@ export default function ReportIncidentPage() {
                 )}
               </div>
 
-              <div className="flex items-center gap-3 shrink-0">
+              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                 <button
                   type="button"
                   onClick={() => navigate('/my-reports')}
-                  className="h-11 px-5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 hover:text-slate-900 font-semibold text-sm rounded-xl transition cursor-pointer"
+                  className="h-11 px-4 sm:px-5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 hover:text-slate-900 font-semibold text-sm rounded-xl transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={loading || Boolean(success)}
-                  className="group relative overflow-hidden h-11 px-7 bg-gradient-to-r from-[#5C1A22] via-[#6B1F29] to-[#7A2430] hover:brightness-110 active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-button-red transition-all duration-200 flex items-center gap-2 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
+                  className="group relative overflow-hidden flex-1 sm:flex-none justify-center h-11 px-7 bg-gradient-to-r from-[#5C1A22] via-[#6B1F29] to-[#7A2430] hover:brightness-110 active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-button-red transition-all duration-200 flex items-center gap-2 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
                 >
                   <span className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent pointer-events-none" />
                   <span className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/25 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 pointer-events-none" />

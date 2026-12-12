@@ -341,10 +341,10 @@ export default function MonthlyReportTab({ isHospitalWide, departments }: { isHo
 
           <Card title="Key indicators" note="Green = better than last month, red = worse">
             <div className="overflow-x-auto">
-              <table className="data-table w-full">
+              <table className="data-table data-table-keep w-full">
                 <thead>
                   <tr>
-                    <th className="text-left">Indicator</th>
+                    <th className="text-left min-w-[10rem]">Indicator</th>
                     <th className="text-right">{monthShort}</th>
                     <th className="text-right">{prevLabel}</th>
                     <th className="text-right">3-month avg</th>
@@ -375,10 +375,10 @@ export default function MonthlyReportTab({ isHospitalWide, departments }: { isHo
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
             <Card title="By severity">
-              <table className="data-table w-full">
+              <table className="data-table data-table-keep w-full">
                 <thead>
                   <tr>
-                    <th className="text-left">Severity</th>
+                    <th className="text-left min-w-[10rem]">Severity</th>
                     <th className="text-right">{monthShort}</th>
                     <th className="text-right">{prevLabel}</th>
                   </tr>
@@ -430,10 +430,10 @@ export default function MonthlyReportTab({ isHospitalWide, departments }: { isHo
                 <p className="px-4 py-6 text-sm text-slate-400">No incidents reported.</p>
               ) : (
                 <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
-                  <table className="data-table w-full">
+                  <table className="data-table data-table-keep w-full">
                     <thead>
                       <tr>
-                        <th className="text-left">Category</th>
+                        <th className="text-left min-w-[10rem]">Category</th>
                         <th className="text-right">{monthShort}</th>
                         <th className="text-right">{prevLabel}</th>
                         <th className="text-right">3-month avg</th>
@@ -459,10 +459,10 @@ export default function MonthlyReportTab({ isHospitalWide, departments }: { isHo
                 <p className="px-4 py-6 text-sm text-slate-400">Nothing to show.</p>
               ) : (
                 <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
-                  <table className="data-table w-full">
+                  <table className="data-table data-table-keep w-full">
                     <thead>
                       <tr>
-                        <th className="text-left">Department</th>
+                        <th className="text-left min-w-[10rem]">Department</th>
                         <th className="text-right">Reported</th>
                         <th className="text-right">Serious</th>
                         <th className="text-right">Closed</th>
@@ -498,7 +498,7 @@ export default function MonthlyReportTab({ isHospitalWide, departments }: { isHo
                   {r.repeatsAtLocation.length === 0 ? (
                     <p className="px-4 py-3 text-sm text-slate-400">None.</p>
                   ) : (
-                    <table className="data-table w-full">
+                    <table className="data-table data-table-keep w-full">
                       <tbody>
                         {r.repeatsAtLocation.map((x: any) => (
                           <tr key={`${x.location}${x.category}`}>
@@ -518,7 +518,7 @@ export default function MonthlyReportTab({ isHospitalWide, departments }: { isHo
                   {r.recurring.length === 0 ? (
                     <p className="px-4 py-3 text-sm text-slate-400">None.</p>
                   ) : (
-                    <table className="data-table w-full">
+                    <table className="data-table data-table-keep w-full">
                       <tbody>
                         {r.recurring.map((x: any) => (
                           <tr key={`${x.department}${x.category}`}>

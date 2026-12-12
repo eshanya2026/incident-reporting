@@ -40,7 +40,8 @@ export function SearchableSelect({
   // Panels normally hang left-aligned to the trigger; when the trigger sits near the right edge
   // of the viewport (e.g. a filter near the end of a toolbar), that would push the panel past the
   // edge and widen the whole page. Flip to right-aligned instead whenever that would happen.
-  const [alignRight, setAlignRight] = useState(false);
+  // Horizontal nudge (px) that keeps the open panel inside the screen
+  const [shift, setShift] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -86,14 +87,18 @@ export function SearchableSelect({
       setHighlight(0);
       requestAnimationFrame(() => inputRef.current?.focus());
     } else {
-      setAlignRight(false);
+      setShift(0);
     }
   }, [open]);
 
   useLayoutEffect(() => {
     if (!open || !panelRef.current) return;
     const rect = panelRef.current.getBoundingClientRect();
-    if (rect.right > window.innerWidth - 8) setAlignRight(true);
+    const margin = 8;
+    let dx = 0;
+    if (rect.right > window.innerWidth - margin) dx = window.innerWidth - margin - rect.right;
+    if (rect.left + dx < margin) dx = margin - rect.left;
+    setShift(dx);
   }, [open]);
 
   useEffect(() => {
@@ -138,7 +143,8 @@ export function SearchableSelect({
       {open && (
         <div
           ref={panelRef}
-          className={`absolute z-50 mt-1 ${alignRight ? 'right-0' : 'left-0'} w-max min-w-full max-w-xs sm:max-w-sm bg-white border border-clinicalBorder rounded-xl shadow-xl overflow-hidden`}
+          style={shift ? { transform: `translateX(${shift}px)` } : undefined}
+          className={`absolute z-50 mt-1 left-0 w-max min-w-full max-w-[calc(100vw-1rem)] sm:max-w-sm bg-white border border-clinicalBorder rounded-xl shadow-xl overflow-hidden`}
         >
           <div className="p-2 border-b border-slate-100">
             <div className="relative">
@@ -182,7 +188,7 @@ export function SearchableSelect({
                         }}
                         onMouseEnter={() => setHighlight(idx)}
                         onClick={() => commit(opt)}
-                        className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between gap-2 cursor-pointer ${
+                        className={`w-full text-left px-3 py-2.5 sm:py-1.5 text-sm sm:text-xs flex items-center justify-between gap-2 cursor-pointer ${
                           isHighlighted ? 'bg-[#FAF3EC] text-[#5C1A22]' : 'text-clinicalText-primary hover:bg-slate-50'
                         }`}
                       >

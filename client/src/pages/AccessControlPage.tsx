@@ -144,7 +144,7 @@ export default function AccessControlPage() {
   const hasNoScreens = (role: RoleRow) => !screenKeys.some((k) => effective(role).has(k));
 
   return (
-    <div className="space-y-6 pb-24 text-clinicalText-primary">
+    <div className="space-y-4 sm:space-y-6 pb-24 text-clinicalText-primary">
       <PageHeader
         icon={ShieldCheck}
         title="Access Control"
@@ -176,13 +176,13 @@ export default function AccessControlPage() {
               <table className="w-full border-collapse text-[13px]">
                 <thead>
                   <tr className="bg-[#FBF6EE] border-b border-[#E9D3BC]">
-                    <th className="sticky left-0 z-20 bg-[#FBF6EE] text-left px-4 py-3 min-w-[17rem] w-[22rem] font-bold text-[12px] uppercase tracking-wider text-[#5C1A22]">
+                    <th className="sticky left-0 z-20 bg-[#FBF6EE] text-left px-3 sm:px-4 py-3 min-w-[9rem] w-[9rem] sm:min-w-[17rem] sm:w-[22rem] font-bold text-[12px] uppercase tracking-wider text-[#5C1A22] shadow-[3px_0_6px_-4px_rgba(61,15,22,0.25)] sm:shadow-none">
                       Screen / ability
                     </th>
                     {roles.map((role) => (
-                      <th key={role._id} className="px-2 py-3 align-bottom min-w-[7.5rem]">
+                      <th key={role._id} className="px-1.5 sm:px-2 py-3 align-bottom min-w-[5.75rem] sm:min-w-[7.5rem]">
                         <div className="flex flex-col items-center gap-1 text-center">
-                          <span className="font-bold text-[13px] text-clinicalText-primary leading-tight">
+                          <span className="font-bold text-[12px] sm:text-[13px] text-clinicalText-primary leading-tight">
                             {ROLE_LABEL[role.code] ?? role.name}
                           </span>
                           <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 font-normal">
@@ -237,21 +237,25 @@ export default function AccessControlPage() {
                     if (!rows.length) return null;
                     return [
                       <tr key={`g-${group.key}`} className="bg-slate-50/80 border-y border-slate-200">
-                        <td colSpan={roles.length + 1} className="sticky left-0 px-4 py-2.5">
+                        <td colSpan={roles.length + 1} className="sticky left-0 px-3 sm:px-4 py-2.5">
                           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                             <span className="text-[12px] font-bold uppercase tracking-wider text-[#5C1A22] flex items-center gap-1.5">
                               {group.key === 'Incident workflow' && <Lock className="w-3.5 h-3.5" />}
                               {group.title}
                             </span>
-                            <span className="text-[12px] text-slate-500">{group.hint}</span>
+                            <span className="hidden sm:inline text-[12px] text-slate-500">{group.hint}</span>
                           </div>
                         </td>
                       </tr>,
                       ...rows.map((entry) => (
                         <tr key={entry.key} className="border-b border-slate-100 hover:bg-[#FFFBF6] transition-colors">
-                          <td className="sticky left-0 z-10 bg-white px-4 py-2.5 min-w-[17rem]">
-                            <div className="font-semibold text-clinicalText-primary">{entry.label}</div>
-                            <div className="text-[12px] text-slate-500 leading-snug">{entry.description}</div>
+                          <td
+                            className="sticky left-0 z-10 bg-white px-3 sm:px-4 py-2.5 min-w-[9rem] sm:min-w-[17rem] shadow-[3px_0_6px_-4px_rgba(61,15,22,0.25)] sm:shadow-none"
+                            title={entry.description}
+                          >
+                            <div className="font-semibold text-clinicalText-primary leading-snug">{entry.label}</div>
+                            {/* Phones: the description would leave no room for the role columns */}
+                            <div className="hidden sm:block text-[12px] text-slate-500 leading-snug">{entry.description}</div>
                           </td>
                           {roles.map((role) => {
                             const has = effective(role).has(entry.key);

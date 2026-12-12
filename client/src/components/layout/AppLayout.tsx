@@ -21,6 +21,8 @@ import {
   Forward,
   Maximize,
   Minimize,
+  Menu,
+  X,
 } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText, Inbox, ClipboardCheck, Building2 } from 'lucide-react';
@@ -49,6 +51,20 @@ export default function AppLayout() {
   const bellRef = useRef<HTMLDivElement>(null);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
+  // Phones: the navigation opens as a side drawer instead of the sideways-scrolling bar
+  const [showMobileNav, setShowMobileNav] = useState(false);
+  useEffect(() => setShowMobileNav(false), [location.pathname]);
+  useEffect(() => {
+    if (!showMobileNav) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setShowMobileNav(false);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = previous;
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [showMobileNav]);
 
   // Close the account menu when clicking anywhere else
   useEffect(() => {
@@ -258,12 +274,25 @@ export default function AppLayout() {
         {/* Brand accent strip */}
         <div className="h-[3px] brand-gradient"></div>
 
-        <div className="w-full px-4 sm:px-6 lg:px-8 h-[68px] sm:h-[76px] flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-3 sm:gap-4 group min-w-0 flex-1 mr-2">
+        <div className="w-full px-3 sm:px-6 lg:px-8 h-[64px] sm:h-[76px] flex items-center justify-between gap-2">
+          {/* Phones: opens the navigation drawer */}
+          <button
+            type="button"
+            onClick={() => setShowMobileNav(true)}
+            aria-label="Open menu"
+            aria-expanded={showMobileNav}
+            className="md:hidden relative h-10 w-10 shrink-0 rounded-xl bg-white hover:bg-[#FAF3EC] text-[#5C1A22] border border-[#E2E8F0] flex items-center justify-center cursor-pointer"
+          >
+            <Menu className="w-5 h-5" />
+            {topLevelItems.some((i) => i.count) && (
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#9C3A42] ring-2 ring-white"></span>
+            )}
+          </button>
+          <Link to="/" className="flex items-center gap-2 sm:gap-4 group min-w-0 flex-1">
             <img
               src="/logo.png"
               alt="Adhiparasakthi Hospital"
-              className="h-10 sm:h-[52px] w-auto shrink-0 transition-transform duration-200 group-hover:scale-105"
+              className="h-8 sm:h-[52px] w-auto shrink-0 transition-transform duration-200 group-hover:scale-105"
             />
             <span
               className="hidden sm:block h-10 w-px bg-gradient-to-b from-transparent via-[#D6C09A] to-transparent shrink-0"
@@ -271,7 +300,7 @@ export default function AppLayout() {
             ></span>
             <div className="min-w-0 flex flex-col gap-1.5">
               <h1 className="leading-none">
-                <BrandLogo className="text-[18px] sm:text-[23px]" />
+                <BrandLogo className="text-[15px] min-[400px]:text-[17px] sm:text-[23px]" />
               </h1>
               <p className="hidden sm:flex items-center gap-1.5 text-[11.5px] text-[#64748B] uppercase tracking-[0.14em] font-semibold truncate">
                 <span>Patient Safety</span>
@@ -282,7 +311,7 @@ export default function AppLayout() {
           </Link>
 
           {/* Right Header Navigation & Actions */}
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {/* Full screen toggle (hidden where the browser does not support it, e.g. iPhone Safari) */}
             {canFullscreen && (
               <button
@@ -291,7 +320,7 @@ export default function AppLayout() {
                 title={isFullscreen ? 'Exit full screen (Esc)' : 'Full screen'}
                 aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'}
                 aria-pressed={isFullscreen}
-                className="h-10 w-10 rounded-xl bg-white hover:bg-[#FAF3EC] text-[#64748B] hover:text-[#7A2430] border border-[#E2E8F0] hover:border-[#DDBD9A] transition cursor-pointer flex items-center justify-center"
+                className="hidden md:flex h-10 w-10 rounded-xl bg-white hover:bg-[#FAF3EC] text-[#64748B] hover:text-[#7A2430] border border-[#E2E8F0] hover:border-[#DDBD9A] transition cursor-pointer items-center justify-center"
               >
                 {isFullscreen ? <Minimize className="w-[18px] h-[18px]" /> : <Maximize className="w-[18px] h-[18px]" />}
               </button>
@@ -320,7 +349,7 @@ export default function AppLayout() {
               </button>
 
               {showNotifications && (
-                <div className="fixed left-4 right-4 top-[4.5rem] sm:absolute sm:left-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-[22rem] sm:max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-xl border border-[#E2E8F0] z-50 text-[#172033] overflow-hidden">
+                <div className="fixed left-3 right-3 top-[4.25rem] sm:absolute sm:left-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-[22rem] sm:max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-xl border border-[#E2E8F0] z-50 text-[#172033] overflow-hidden">
                   <div className="px-4 py-3 bg-[#FAF3EC] border-b border-[#F4E6D7] flex items-center justify-between">
                     <span className="font-bold text-xs uppercase tracking-wider text-[#5C1A22]">Notifications</span>
                     {unreadCount > 0 && (
@@ -333,7 +362,7 @@ export default function AppLayout() {
                       </button>
                     )}
                   </div>
-                  <div className="max-h-72 overflow-y-auto divide-y divide-[#F1F5F9]">
+                  <div className="max-h-[min(18rem,calc(100dvh-9rem))] sm:max-h-72 overflow-y-auto divide-y divide-[#F1F5F9]">
                     {notifications.length === 0 ? (
                       <div className="p-4 text-center text-xs text-[#64748B]">No recent notifications</div>
                     ) : (
@@ -365,7 +394,7 @@ export default function AppLayout() {
                 aria-haspopup="menu"
                 aria-expanded={showUserMenu}
                 title="Account"
-                className="flex items-center gap-2.5 bg-white hover:bg-[#FAF3EC] pl-1.5 pr-2.5 sm:pr-3 h-10 rounded-xl border border-[#E2E8F0] hover:border-[#DDBD9A] transition cursor-pointer"
+                className="flex items-center gap-2.5 bg-white hover:bg-[#FAF3EC] pl-1.5 pr-1.5 sm:pr-3 h-10 rounded-xl border border-[#E2E8F0] hover:border-[#DDBD9A] transition cursor-pointer"
               >
                 <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#5C1A22] to-[#9C3A42] text-white flex items-center justify-center font-bold text-xs uppercase shadow-sm">
                   {user?.name?.charAt(0) || <UserIcon className="w-4 h-4" />}
@@ -376,10 +405,10 @@ export default function AppLayout() {
                     {user?.roles?.[0]?.replace(/_/g, ' ') || 'User'}
                   </div>
                 </div>
-                <ChevronDown className={`w-4 h-4 text-[#94A3B8] transition-transform ${showUserMenu ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`hidden sm:block w-4 h-4 text-[#94A3B8] transition-transform ${showUserMenu ? 'rotate-180' : ''}`} />
               </button>
               {showUserMenu && (
-                <div role="menu" className="absolute right-0 mt-2 w-60 bg-white border border-[#E2E8F0] rounded-xl shadow-xl z-50 overflow-hidden">
+                <div role="menu" className="absolute right-0 mt-2 w-60 max-w-[calc(100vw-1.5rem)] bg-white border border-[#E2E8F0] rounded-xl shadow-xl z-50 overflow-hidden">
                   <div className="px-4 py-3 border-b border-[#F1F5F9]">
                     <p className="text-sm font-bold text-[#172033] truncate">{user?.name}</p>
                     <p className="text-xs text-[#64748B] truncate">{[user?.employeeId && `ID ${user.employeeId}`, user?.designation].filter(Boolean).join(' · ')}</p>
@@ -413,7 +442,7 @@ export default function AppLayout() {
             {/* Logout Button */}
             <button
               onClick={signOut}
-              className="h-10 px-3 sm:px-3.5 rounded-xl bg-white hover:bg-[#FAF3EC] text-[#64748B] hover:text-[#7A2430] border border-[#E2E8F0] hover:border-[#DDBD9A] transition duration-180 cursor-pointer flex items-center gap-2 text-xs font-semibold"
+              className="hidden md:flex h-10 px-3.5 rounded-xl bg-white hover:bg-[#FAF3EC] text-[#64748B] hover:text-[#7A2430] border border-[#E2E8F0] hover:border-[#DDBD9A] transition duration-180 cursor-pointer items-center gap-2 text-xs font-semibold"
               title="Logout"
             >
               <LogOut className="w-[18px] h-[18px]" />
@@ -423,7 +452,7 @@ export default function AppLayout() {
         </div>
 
         {/* Navigation Bar - soft tinted tray with pill items */}
-        <div className="bg-gradient-to-b from-[#FAF4E9] to-[#FAF4E9] border-t border-[#E9DDC9]">
+        <div className="hidden md:block bg-gradient-to-b from-[#FAF4E9] to-[#FAF4E9] border-t border-[#E9DDC9]">
           {/* Scrolls sideways on narrow screens. The inner row is centred with mx-auto rather than
               justify-center, which would cut off the first items once the row is wider than the screen. */}
           <div className="w-full px-4 sm:px-6 lg:px-8 py-2 overflow-x-auto scrollbar-none">
@@ -471,14 +500,100 @@ export default function AppLayout() {
         </div>
       </header>
 
+      {/* Phones: navigation drawer */}
+      {showMobileNav && (
+        <div className="md:hidden fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Menu">
+          <div className="absolute inset-0 bg-[#200809]/45 backdrop-blur-[2px] animate-fade-in" onClick={() => setShowMobileNav(false)}></div>
+          <aside className="absolute inset-y-0 left-0 w-[86%] max-w-[20rem] bg-white shadow-2xl flex flex-col animate-drawer-in">
+            <div className="h-[3px] brand-gradient shrink-0"></div>
+            <div className="flex items-center justify-between gap-2 px-4 h-[60px] border-b border-[#F1E7D8] shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <img src="/logo.png" alt="" className="h-8 w-auto shrink-0" />
+                <BrandLogo className="text-[16px]" />
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMobileNav(false)}
+                aria-label="Close menu"
+                className="h-9 w-9 shrink-0 rounded-xl text-[#64748B] hover:bg-[#FAF3EC] hover:text-[#5C1A22] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="px-4 py-3 border-b border-[#F1F5F9] flex items-center gap-3 shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#5C1A22] to-[#9C3A42] text-white flex items-center justify-center font-bold text-sm uppercase shrink-0">
+                {user?.name?.charAt(0) || <UserIcon className="w-4 h-4" />}
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-[#172033] truncate">{user?.name || 'User'}</p>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#7A2430] truncate">
+                  {user?.roles?.[0]?.replace(/_/g, ' ') || 'User'}
+                </p>
+              </div>
+            </div>
+            <nav className="flex-1 overflow-y-auto p-2.5 space-y-0.5" aria-label="Main">
+              {[
+                { heading: undefined as string | undefined, items: topLevelItems },
+                ...(groupAdmin ? [{ heading: 'Admin', items: adminItems }] : []),
+              ].map((section) => (
+                <div key={section.heading || 'main'} className={section.heading ? 'pt-3 mt-2 border-t border-[#F1F5F9]' : ''}>
+                  {section.heading && (
+                    <p className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">{section.heading}</p>
+                  )}
+                  {section.items.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = location.pathname === item.path;
+                    return (
+                      <Link
+                        key={item.path}
+                        to={item.path}
+                        className={`flex items-center gap-3 px-3 h-11 rounded-xl text-[15px] transition-colors ${
+                          isActive
+                            ? 'bg-gradient-to-r from-[#5C1A22] via-[#7A2430] to-[#9C3A42] text-white font-semibold shadow-[0_6px_14px_-6px_rgba(92,26,34,0.6)]'
+                            : 'text-[#334155] font-medium hover:bg-[#FAF3EC] hover:text-[#3D0F16]'
+                        }`}
+                      >
+                        <Icon className={`w-[18px] h-[18px] shrink-0 ${isActive ? 'text-white' : 'text-[#94A3B8]'}`} />
+                        <span className="flex-1 truncate">{item.label}</span>
+                        {Boolean(item.count) && (
+                          <span
+                            className={`min-w-[22px] px-1.5 py-0.5 rounded-full text-[11.5px] font-bold text-center ${
+                              isActive ? 'bg-white text-[#5C1A22]' : 'bg-[#5C1A22] text-white'
+                            }`}
+                          >
+                            {item.count}
+                          </span>
+                        )}
+                      </Link>
+                    );
+                  })}
+                </div>
+              ))}
+            </nav>
+            <div className="border-t border-[#F1F5F9] p-2.5 space-y-0.5 shrink-0 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+              <Link to="/profile" className="flex items-center gap-3 px-3 h-11 rounded-xl text-[15px] font-medium text-[#334155] hover:bg-[#FAF3EC]">
+                <UserIcon className="w-[18px] h-[18px] text-[#7A2430]" /> My profile & password
+              </Link>
+              <button
+                type="button"
+                onClick={signOut}
+                className="w-full flex items-center gap-3 px-3 h-11 rounded-xl text-[15px] font-medium text-[#334155] hover:bg-[#FAF3EC] cursor-pointer"
+              >
+                <LogOut className="w-[18px] h-[18px] text-[#64748B]" /> Logout
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
       {/* Main Content Viewport */}
-      <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-7">
+      <main className="flex-1 w-full min-w-0 px-3 sm:px-6 lg:px-8 py-4 sm:py-7">
         <Outlet />
       </main>
 
       {/* Footer */}
-      <footer className="bg-white border-t border-[#E2E8F0] py-4">
-        <div className="w-full px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-[#64748B] gap-2">
+      <footer className="bg-white border-t border-[#E2E8F0] py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="w-full px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-[#64748B] gap-2 text-center sm:text-left">
           <span>© 2026 Adhiparasakthi Hospitals – Incident Reporting & Patient Safety</span>
           <div className="flex items-center space-x-4 text-[12.5px] text-[#94A3B8]">
             <span>Privacy</span>

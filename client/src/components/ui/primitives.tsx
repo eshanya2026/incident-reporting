@@ -27,6 +27,10 @@ export function IconInput({
   );
 }
 
+/** Main action on a dark hero banner: light, so it stands out against the maroon (a maroon button disappears there). */
+export const heroButtonClass =
+  'inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-b from-white to-[#FBF1E3] text-[#5C1A22] font-bold text-xs ring-1 ring-[#D4A954]/70 shadow-[0_8px_20px_-8px_rgba(0,0,0,0.6)] hover:to-white hover:ring-[#E8C988] active:scale-[0.99] transition cursor-pointer';
+
 const buttonBase =
   'inline-flex items-center justify-center gap-1.5 px-4 py-2 font-semibold text-xs rounded-xl transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 
@@ -66,15 +70,15 @@ export function PageHeader({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="hero-banner p-6 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
-      <div className="flex items-center gap-4 min-w-0">
-        <span className="relative w-12 h-12 shrink-0 rounded-2xl bg-gradient-to-br from-[#9C3A42] via-[#7A2430] to-[#5C1A22] ring-1 ring-white/25 shadow-[0_8px_18px_-6px_rgba(156,58,66,0.7),inset_0_1px_0_rgba(255,255,255,0.4)] flex items-center justify-center overflow-hidden">
+    <div className="hero-banner p-4 sm:p-6 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
+      <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+        <span className="relative w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-2xl bg-gradient-to-br from-[#9C3A42] via-[#7A2430] to-[#5C1A22] ring-1 ring-white/25 shadow-[0_8px_18px_-6px_rgba(156,58,66,0.7),inset_0_1px_0_rgba(255,255,255,0.4)] flex items-center justify-center overflow-hidden">
           <span className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent pointer-events-none"></span>
-          <Icon className="w-6 h-6 text-white relative" />
+          <Icon className="w-5 h-5 sm:w-6 sm:h-6 text-white relative" />
         </span>
         <div className="min-w-0">
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white leading-tight">{title}</h2>
-          {description && <p className="text-xs sm:text-[14px] text-slate-300/80 mt-1">{description}</p>}
+          <h2 className="text-lg sm:text-2xl font-bold tracking-tight text-white leading-tight">{title}</h2>
+          {description && <p className="text-[13px] sm:text-[14px] text-slate-300/80 mt-1 leading-snug">{description}</p>}
         </div>
       </div>
       {children}
@@ -100,9 +104,9 @@ export function Card({
   const toneClass =
     tone === 'action' ? 'border-[#5C1A22]/30 ring-1 ring-[#5C1A22]/10 bg-gradient-to-b from-[#FFFBFB] to-white' : 'border-clinicalBorder bg-white';
   return (
-    <section className={`rounded-2xl border shadow-card p-5 space-y-4 ${toneClass} ${className}`}>
+    <section className={`rounded-2xl border shadow-card p-4 sm:p-5 space-y-4 ${toneClass} ${className}`}>
       {(title || actions) && (
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           {title && (
             <h3 className="text-sm font-bold text-clinicalText-primary flex items-center gap-2">
               {Icon && <Icon className="w-4 h-4 text-maroon-700" />}

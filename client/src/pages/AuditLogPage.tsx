@@ -581,7 +581,7 @@ export default function AuditLogPage() {
           ) : people.length === 0 ? (
             <EmptyState message="No one was active in this window." />
           ) : (
-            <table className="w-full text-sm">
+            <table className="stack-on-phone w-full text-sm">
               <thead className="bg-slate-50 text-[11.5px] uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="text-left px-4 py-2.5">Person</th>
@@ -635,7 +635,7 @@ export default function AuditLogPage() {
           ) : depts.length === 0 ? (
             <EmptyState message="No activity in this window." />
           ) : (
-            <table className="w-full text-sm">
+            <table className="stack-on-phone w-full text-sm">
               <thead className="bg-slate-50 text-[11.5px] uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="text-left px-4 py-2.5">Department</th>
@@ -693,7 +693,7 @@ export default function AuditLogPage() {
           ) : sessions.length === 0 ? (
             <EmptyState message="No sessions in this window." />
           ) : (
-            <table className="w-full text-sm">
+            <table className="stack-on-phone w-full text-sm">
               <thead className="bg-slate-50 text-[11.5px] uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="text-left px-4 py-2.5">Person</th>

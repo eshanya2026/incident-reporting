@@ -598,7 +598,7 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
   };
 
   return (
-    <div className="space-y-6 text-clinicalText-primary">
+    <div className="space-y-4 sm:space-y-6 text-clinicalText-primary">
       {/* Title Card - dark theme */}
       <PageHeader
         icon={Settings}
@@ -611,8 +611,8 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
         active={activeTab}
         onChange={(key) => setActiveTab(key)}
         tabs={[
-          { key: 'users', label: 'User Directory', count: usersMeta.total },
-          { key: 'departments', label: 'Departments', count: departments.length },
+          { key: 'users', label: 'User Directory', shortLabel: 'Users', count: usersMeta.total },
+          { key: 'departments', label: 'Departments', shortLabel: 'Depts', count: departments.length },
           { key: 'wards', label: 'Wards', count: wards.length },
           { key: 'categories', label: 'Categories', count: categories.length },
         ] as const}
@@ -621,20 +621,21 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
       {/* Tab 1: Users */}
       {activeTab === 'users' && (
         <div key="users" className="space-y-4 animate-tab-panel-in">
-          <div className="flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
-            <div className="flex gap-2">
+          <div className="flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
               <SearchInput
                 value={userSearch}
                 onChange={setUserSearch}
                 placeholder="Search name, username, email, employee ID"
-                className="w-72 max-w-full"
+                className="col-span-2 sm:w-72 max-w-full"
               />
               <SearchableSelect
                 value={roleFilter}
                 onChange={setRoleFilter}
                 options={[{ value: '', label: 'All roles' }, ...roles.map((r: any) => ({ value: r.code, label: r.name }))]}
                 searchPlaceholder="Search roles..."
-                className={`${filterControlClass} min-w-[11rem]`}
+                containerClassName="block sm:inline-block min-w-0"
+                className={`${filterControlClass} sm:min-w-[11rem]`}
               />
               <SearchableSelect
                 value={deptFilter}
@@ -648,24 +649,25 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
                     .map((d: any) => ({ value: d._id, label: d.name, group: d.category })),
                 ]}
                 searchPlaceholder="Search departments..."
-                className={`${filterControlClass} min-w-[13rem]`}
+                containerClassName="block sm:inline-block min-w-0"
+                className={`${filterControlClass} sm:min-w-[13rem]`}
               />
             </div>
-            <div className="flex items-center space-x-2 self-start">
+            <div className="grid grid-cols-2 sm:flex items-center gap-2 sm:self-start">
               <button
                 type="button"
                 onClick={() => {
                   setShowBulkImportModal(true);
                   setBulkImportResult(null);
                 }}
-                className="px-4 py-2.5 bg-white hover:bg-slate-50 text-maroon-700 border border-maroon-200 font-semibold text-xs rounded-xl shadow-sm hover:shadow flex items-center space-x-2 transition cursor-pointer"
+                className="px-3 sm:px-4 py-2.5 bg-white hover:bg-slate-50 text-maroon-700 border border-maroon-200 font-semibold text-xs rounded-xl shadow-sm hover:shadow flex items-center justify-center space-x-2 transition cursor-pointer"
               >
                 <Upload className="w-4 h-4 text-maroon-700" />
                 <span>Bulk Import (CSV)</span>
               </button>
               <button
                 onClick={openCreateUser}
-                className="group relative overflow-hidden px-5 py-2.5 bg-gradient-to-r from-[#5C1A22] via-[#6B1F29] to-[#7A2430] hover:from-[#431219] hover:via-[#5C1A22] hover:to-[#4F161C] active:scale-[0.99] text-white font-semibold text-xs rounded-xl shadow-button-red hover:shadow-lg flex items-center space-x-2 transition-all duration-200 cursor-pointer"
+                className="group relative overflow-hidden px-5 py-2.5 bg-gradient-to-r from-[#5C1A22] via-[#6B1F29] to-[#7A2430] hover:from-[#431219] hover:via-[#5C1A22] hover:to-[#4F161C] active:scale-[0.99] text-white font-semibold text-xs rounded-xl shadow-button-red hover:shadow-lg flex items-center justify-center space-x-2 transition-all duration-200 cursor-pointer"
               >
                 <span className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent pointer-events-none rounded-t-xl" />
                 <span className="relative z-10 flex items-center space-x-2">
@@ -787,12 +789,12 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
       {activeTab === 'departments' && (
         <div key="departments" className="space-y-4 animate-tab-panel-in">
           <div className="flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
-            <div className="flex gap-2">
+            <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:flex gap-2">
               <SearchInput
                 value={deptSearch}
                 onChange={setDeptSearch}
                 placeholder="Search name or code"
-                className="w-64 max-w-full"
+                className="sm:w-64 max-w-full"
               />
               <SearchableSelect
                 value={deptCategoryFilter}
@@ -802,12 +804,13 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
                   ...departmentCategories.map((c) => ({ value: c, label: c })),
                 ]}
                 searchPlaceholder="Search categories..."
-                className={`${filterControlClass} min-w-[11rem]`}
+                containerClassName="block sm:inline-block min-w-0"
+                className={`${filterControlClass} sm:min-w-[11rem]`}
               />
             </div>
             <button
               onClick={openCreateDept}
-              className="group relative overflow-hidden px-5 py-2.5 bg-gradient-to-r from-[#5C1A22] via-[#6B1F29] to-[#7A2430] hover:from-[#431219] hover:via-[#5C1A22] hover:to-[#4F161C] active:scale-[0.99] text-white font-semibold text-xs rounded-xl shadow-button-red hover:shadow-lg flex items-center space-x-2 transition-all duration-200 cursor-pointer"
+              className="group relative overflow-hidden px-5 py-2.5 bg-gradient-to-r from-[#5C1A22] via-[#6B1F29] to-[#7A2430] hover:from-[#431219] hover:via-[#5C1A22] hover:to-[#4F161C] active:scale-[0.99] text-white font-semibold text-xs rounded-xl shadow-button-red hover:shadow-lg flex items-center justify-center space-x-2 transition-all duration-200 cursor-pointer"
             >
               <span className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent pointer-events-none rounded-t-xl" />
               <span className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/25 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 pointer-events-none" />
@@ -1026,8 +1029,8 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
                 placeholder="Search category, code, or subcategory..." className="w-full"
               />
             </div>
-            <div className="flex items-center space-x-2 w-full sm:w-auto">
-              <label className="text-xs text-clinicalText-muted font-medium whitespace-nowrap">Filter Domain:</label>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <label className="hidden sm:block text-xs text-clinicalText-muted font-medium whitespace-nowrap">Filter Domain:</label>
               <SearchableSelect
                 value={categoryDomainFilter}
                 onChange={setCategoryDomainFilter}
@@ -1039,7 +1042,8 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
                   })),
                 ]}
                 searchPlaceholder="Search domains..."
-                className={`${filterControlClass} min-w-[11rem]`}
+                containerClassName="block flex-1 sm:flex-none min-w-0"
+                className={`${filterControlClass} sm:min-w-[11rem]`}
               />
               {(categorySearch || categoryDomainFilter) && (
                 <button
@@ -1062,7 +1066,7 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
                 <tr>
                   <th className="py-3 px-4 w-12 text-center">#</th>
                   <th className="py-3 px-4 w-72">Category & Domain</th>
-                  <th className="py-3 px-4 w-[28rem]">Subcategories ({filteredCategories.reduce((acc: number, c: any) => acc + (c.subcategories?.length || 0), 0)})</th>
+                  <th className="py-3 px-4 md:w-[28rem]">Subcategories ({filteredCategories.reduce((acc: number, c: any) => acc + (c.subcategories?.length || 0), 0)})</th>
                   <th className="py-3 px-4 w-28 text-right">Action</th>
                 </tr>
               </thead>
@@ -1093,7 +1097,7 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
                           )}
                         </div>
                       </td>
-                      <td className="py-3 px-4 w-[28rem] max-w-[28rem]">
+                      <td className="py-3 px-4 md:w-[28rem] md:max-w-[28rem]">
                         <div className="flex flex-wrap gap-1.5 items-center">
                           {visibleSubs.map((sc: any) => {
                             const subActive = sc.active !== false;
@@ -1169,8 +1173,8 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
 
       {/* User Create / Edit Modal */}
       {showUserModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <form onSubmit={handleSaveUser} className="bg-white rounded-2xl p-6 max-w-lg w-full space-y-3 shadow-2xl border border-clinicalBorder">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm modal-overlay flex p-3 sm:p-4 z-50 overflow-y-auto">
+          <form onSubmit={handleSaveUser} className="bg-white rounded-2xl p-4 sm:p-6 max-w-lg w-full space-y-3 shadow-2xl border border-clinicalBorder">
             <h3 className="font-bold text-clinicalText-primary">{editingUser ? `Edit User — ${editingUser.username}` : 'Add New User'}</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="sm:col-span-2">
@@ -1288,8 +1292,8 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
 
       {/* Reset Password Modal */}
       {resetUser && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <form onSubmit={handleResetPassword} className="bg-white rounded-2xl p-6 max-w-sm w-full space-y-3 shadow-2xl border border-clinicalBorder">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm modal-overlay flex p-3 sm:p-4 z-50 overflow-y-auto">
+          <form onSubmit={handleResetPassword} className="bg-white rounded-2xl p-4 sm:p-6 max-w-sm w-full space-y-3 shadow-2xl border border-clinicalBorder">
             <h3 className="font-bold text-clinicalText-primary">Reset Password — {resetUser.name}</h3>
             <p className="text-xs text-clinicalText-secondary">This also unlocks the account if it was locked after failed logins.</p>
             <div>
@@ -1306,8 +1310,8 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
 
       {/* Ward Create Modal */}
       {showWardModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <form onSubmit={handleCreateWard} className="bg-white rounded-2xl p-6 max-w-md w-full space-y-3 shadow-2xl border border-clinicalBorder">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm modal-overlay flex p-3 sm:p-4 z-50 overflow-y-auto">
+          <form onSubmit={handleCreateWard} className="bg-white rounded-2xl p-4 sm:p-6 max-w-md w-full space-y-3 shadow-2xl border border-clinicalBorder">
             <h3 className="font-bold text-clinicalText-primary">{editingWard ? 'Edit Ward' : 'Add New Ward'}</h3>
             <div>
               <label className="block text-xs font-semibold text-clinicalText-secondary mb-1">Ward Code {editingWard ? '' : '*'}</label>
@@ -1338,8 +1342,8 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
       )}
 
       {showDeptModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <form onSubmit={handleCreateDepartment} className="bg-white rounded-2xl p-6 max-w-md w-full space-y-3 shadow-2xl border border-clinicalBorder">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm modal-overlay flex p-3 sm:p-4 z-50 overflow-y-auto">
+          <form onSubmit={handleCreateDepartment} className="bg-white rounded-2xl p-4 sm:p-6 max-w-md w-full space-y-3 shadow-2xl border border-clinicalBorder">
             <h3 className="font-bold text-clinicalText-primary">{editingDept ? 'Edit Department' : 'Add New Department'}</h3>
             <div>
               <label className="block text-xs font-semibold text-clinicalText-secondary mb-1">Department Name *</label>
@@ -1378,10 +1382,10 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
 
       {/* Category Create Modal */}
       {showCategoryModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm modal-overlay flex p-3 sm:p-4 z-50 overflow-y-auto">
           <form
             onSubmit={handleCreateCategory}
-            className="bg-white rounded-2xl p-6 max-w-md w-full space-y-3 shadow-2xl border border-clinicalBorder"
+            className="bg-white rounded-2xl p-4 sm:p-6 max-w-md w-full space-y-3 shadow-2xl border border-clinicalBorder"
           >
             <h3 className="font-bold text-clinicalText-primary">Add New Incident Category</h3>
             <div>
@@ -1457,10 +1461,10 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
 
       {/* Subcategory Add Modal */}
       {showSubModal && targetCategory && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm modal-overlay flex p-3 sm:p-4 z-50 overflow-y-auto">
           <form
             onSubmit={handleAddSubcategory}
-            className="bg-white rounded-2xl p-6 max-w-md w-full space-y-3 shadow-2xl border border-clinicalBorder"
+            className="bg-white rounded-2xl p-4 sm:p-6 max-w-md w-full space-y-3 shadow-2xl border border-clinicalBorder"
           >
             <h3 className="font-bold text-clinicalText-primary">
               Add Subcategory to {targetCategory.name}
@@ -1513,8 +1517,8 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
       )}
       {/* Bulk Import CSV Modal */}
       {showBulkImportModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-white rounded-2xl p-6 max-w-2xl w-full space-y-4 shadow-2xl border border-clinicalBorder my-8">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm modal-overlay flex p-3 sm:p-4 z-50 overflow-y-auto">
+          <div className="bg-white rounded-2xl p-4 sm:p-6 max-w-2xl w-full space-y-4 shadow-2xl border border-clinicalBorder sm:my-8">
             <div className="flex items-center justify-between pb-3 border-b border-clinicalBorder">
               <div className="flex items-center space-x-2">
                 <div className="w-8 h-8 rounded-lg bg-red-50 text-maroon-700 flex items-center justify-center font-bold">
@@ -1644,7 +1648,7 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
                   )}
                   <span>Import Completed</span>
                 </div>
-                <div className="grid grid-cols-4 gap-2 text-[12.5px]">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[12.5px]">
                   <div className="bg-white/80 p-1.5 rounded border border-current/20">
                     <span className="block text-slate-500">Imported</span>
                     <span className="font-bold text-emerald-700 text-sm">{bulkImportResult.imported}</span>

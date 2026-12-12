@@ -153,7 +153,7 @@ export default function IncidentDetailPage() {
   const severityChanged = confirmedSeverity && incident.initialSeverity && incident.initialSeverity !== incident.severity;
 
   return (
-    <div className="space-y-6 text-clinicalText-primary">
+    <div className="space-y-4 sm:space-y-6 text-clinicalText-primary">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           onClick={back}
@@ -177,9 +177,9 @@ export default function IncidentDetailPage() {
       </div>
 
       {/* Header - dark theme */}
-      <div className="hero-banner p-6 rounded-2xl space-y-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="font-mono text-lg font-black text-[#D4A954]">{incident.incidentNumber}</span>
+      <div className="hero-banner p-4 sm:p-6 rounded-2xl space-y-2.5 sm:space-y-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <span className="font-mono text-base sm:text-lg font-black text-[#D4A954]">{incident.incidentNumber}</span>
           <StatusBadge status={status} />
           {confirmedSeverity ? (
             <SeverityBadge severity={incident.severity} />
@@ -190,8 +190,8 @@ export default function IncidentDetailPage() {
             <span className="text-[12.5px] text-slate-400">reported as {SEVERITY_META[incident.initialSeverity]?.short}</span>
           )}
         </div>
-        <h2 className="text-xl font-bold text-white">{incident.title}</h2>
-        <div className="flex flex-wrap items-center gap-4 text-xs text-slate-300/80">
+        <h2 className="text-lg sm:text-xl font-bold text-white leading-snug">{incident.title}</h2>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-300/80">
           <span className="flex items-center gap-1">
             <Calendar className="w-3.5 h-3.5 text-[#D4A954]" /> Occurred {dayjs(incident.incidentDateTime).format('DD MMM YYYY HH:mm')}
           </span>
@@ -224,7 +224,7 @@ export default function IncidentDetailPage() {
       <WorkflowStepper status={status} />
 
       <Card title="People" icon={Users}>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-3">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 sm:gap-x-6 gap-y-3">
           <Field label="Reported by">
             {incident.reporterHidden ? <ConfidentialReporter /> : isStaff ? 'You' : incident.reportedBy?.name}
             {incident.reportingDepartmentId?.name ? ` — ${incident.reportingDepartmentId.name}` : ''}
@@ -314,7 +314,7 @@ export default function IncidentDetailPage() {
         )}
       </Card>
 
-      <div className="space-y-6">
+      <div className="space-y-4 sm:space-y-6">
         {/* What was reported, first */}
         <ReportDetails incident={incident} />
 

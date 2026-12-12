@@ -138,7 +138,7 @@ export default function AiInsightsPage() {
   const noteFor = (key: string): string | undefined => narrative?.indicatorNotes?.find((n: any) => n.key === key)?.note;
 
   return (
-    <div className="space-y-6 pb-20 text-clinicalText-primary">
+    <div className="space-y-4 sm:space-y-6 pb-20 text-clinicalText-primary">
       <PageHeader
         icon={Sparkles}
         title="AI Insights"
@@ -339,7 +339,7 @@ export default function AiInsightsPage() {
           {/* ---- Indicators ---- */}
           <section className="space-y-3">
             <SectionTitle icon={BarChart3} title="Key indicators" />
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
               <Indicator
                 label="Incidents reported"
                 value={facts.totals.reported}
@@ -457,7 +457,7 @@ export default function AiInsightsPage() {
           {/* ---- Patterns ---- */}
           <section className="space-y-3">
             <SectionTitle icon={Repeat} title="Patterns" />
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
               <Panel
                 title="Repeated incidents"
                 icon={Repeat}
@@ -539,7 +539,7 @@ export default function AiInsightsPage() {
           {/* ---- Hotspots ---- */}
           <section className="space-y-3">
             <SectionTitle icon={MapPin} title="Hotspots" hint="Ranked by severity-weighted score, so harm counts for more than volume." />
-            <div className={`grid grid-cols-1 gap-6 ${isHospitalScope ? 'lg:grid-cols-2' : ''}`}>
+            <div className={`grid grid-cols-1 gap-4 sm:gap-6 ${isHospitalScope ? 'lg:grid-cols-2' : ''}`}>
               {isHospitalScope && (
                 <Panel title="Departments" icon={Building2}>
                   <HotspotBars rows={facts.hotspots.departments} />
@@ -554,7 +554,7 @@ export default function AiInsightsPage() {
           {/* ---- Right now & trend ---- */}
           <section className="space-y-3">
             <SectionTitle icon={AlarmClock} title="Right now and over time" />
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
               <Panel
                 title="Past the HOD deadline"
                 icon={AlarmClock}
@@ -712,19 +712,19 @@ function Indicator({
 }) {
   const t = TONE[tone];
   return (
-    <div className="relative overflow-hidden bg-white rounded-2xl border border-slate-200 shadow-card p-4 pt-5 flex flex-col gap-1.5 min-w-0">
+    <div className="relative overflow-hidden bg-white rounded-2xl border border-slate-200 shadow-card p-3.5 pt-4 sm:p-4 sm:pt-5 flex flex-col gap-1.5 min-w-0">
       <span className={`absolute top-0 inset-x-0 h-1 ${t.bar}`} aria-hidden="true" />
       <div className="flex items-start justify-between gap-2">
         <p className="text-[11.5px] font-semibold text-slate-500 uppercase tracking-wide">{label}</p>
         {tone !== 'neutral' && (
           <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-slate-500 shrink-0" title={t.label}>
             <span className={`w-2 h-2 rounded-full ${t.dot}`} />
-            {t.label}
+            <span className="hidden sm:inline">{t.label}</span>
           </span>
         )}
       </div>
       <div className="flex items-baseline gap-2">
-        <p className="text-[30px] font-extrabold text-slate-900 leading-none tabular-nums">{value}</p>
+        <p className="text-2xl sm:text-[30px] font-extrabold text-slate-900 leading-none tabular-nums">{value}</p>
         {trend !== undefined &&
           trend !== null &&
           trend !== 0 &&
@@ -779,12 +779,12 @@ function HotspotBars({
     <ol className="space-y-3">
       {rows.map((r, i) => (
         <li key={r.name} className="space-y-1.5">
-          <div className="flex items-center justify-between gap-3 text-[13px]">
+          <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-0.5 text-[13px]">
             <span className="flex items-center gap-2 min-w-0">
               <span className="text-[11px] font-bold text-slate-400 w-4 shrink-0 tabular-nums">{i + 1}</span>
-              <span className="font-semibold truncate">{r.name}</span>
+              <span className="font-semibold sm:truncate">{r.name}</span>
             </span>
-            <span className="shrink-0 text-[12px] text-clinicalText-secondary tabular-nums">
+            <span className="shrink-0 ml-6 sm:ml-0 text-[12px] text-clinicalText-secondary tabular-nums">
               {plural(r.count, 'incident')}
               {r.highRisk ? <span className="text-red-700 font-semibold"> · {r.highRisk} high risk</span> : null}
               {r.open ? ` · ${r.open} open` : ''}
@@ -839,14 +839,14 @@ function MonthlyBars({ rows }: { rows: Array<{ month: string; count: number }> }
 
 function PageSkeleton() {
   return (
-    <div className="space-y-6" aria-busy="true" aria-label="Loading insights">
+    <div className="space-y-4 sm:space-y-6" aria-busy="true" aria-label="Loading insights">
       <div className="h-40 rounded-2xl bg-white border border-slate-200 animate-pulse" />
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         {Array.from({ length: 8 }).map((_, i) => (
           <div key={i} className="h-28 rounded-2xl bg-white border border-slate-200 animate-pulse" />
         ))}
       </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
         <div className="h-64 rounded-2xl bg-white border border-slate-200 animate-pulse" />
         <div className="h-64 rounded-2xl bg-white border border-slate-200 animate-pulse" />
       </div>

@@ -27,7 +27,7 @@ export default function TriageInboxPage() {
   const incidents: any[] = (queries[active].data as any)?.data || [];
 
   return (
-    <div className="space-y-6 text-clinicalText-primary">
+    <div className="space-y-4 sm:space-y-6 text-clinicalText-primary">
       <PageHeader icon={Inbox} title="Triage Inbox" description={TABS[active].description} />
 
       <TabBar

@@ -214,11 +214,11 @@ export default function TrendsTab({ isHospitalWide, departments }: { isHospitalW
 
           <section className="bg-white rounded-2xl border border-slate-200 shadow-card overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="data-table w-full">
+              <table className="data-table data-table-keep w-full">
                 <thead>
                   <tr>
                     <th className="w-8"></th>
-                    <th className="text-left min-w-[200px]">{by === 'category' ? 'Category' : by === 'department' ? 'Department' : 'Severity'}</th>
+                    <th className="text-left min-w-[140px] sm:min-w-[200px]">{by === 'category' ? 'Category' : by === 'department' ? 'Department' : 'Severity'}</th>
                     {monthList.map((m, i) => (
                       <th key={m.key} className="text-right whitespace-nowrap">
                         {m.label.replace(/ \d{2}(\d{2})$/, " '$1")}

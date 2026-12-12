@@ -548,7 +548,7 @@ export default function WhatsappDeliveryPage() {
           <EmptyState message="No messages match these filters." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="stack-on-phone w-full text-sm">
               <thead className="bg-slate-50 text-[11.5px] uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="text-left px-4 py-2.5">When</th>

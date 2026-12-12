@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { CheckSquare, ArrowRight, CircleDot, AlarmClock, Hourglass, BadgeCheck, ListChecks } from 'lucide-react';
+import { CheckSquare, ArrowRight, CircleDot, AlarmClock, Hourglass, BadgeCheck, ListChecks, FileText } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuthStore } from '../store/useAuthStore';
 import { hasPermission } from '../lib/rbac';
@@ -47,7 +47,7 @@ export default function CapaManagerPage() {
   const capas = all.filter((c) => (!filter ? true : filter === 'overdue' ? isOverdue(c) : c.status === filter));
 
   return (
-    <div className="space-y-6 text-clinicalText-primary">
+    <div className="space-y-4 sm:space-y-6 text-clinicalText-primary">
       <PageHeader
         icon={CheckSquare}
         title={isHod ? "My Department's CAPA" : 'CAPA Register'}
@@ -68,7 +68,98 @@ export default function CapaManagerPage() {
       <FilterChips value={filter} onChange={setFilter} options={FILTERS} />
 
       <div className="bg-white rounded-2xl border border-slate-200 shadow-card overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Phones: one card per CAPA; tapping it opens the incident */}
+        <div className="md:hidden">
+          {isLoading ? (
+            <div className="divide-y divide-[#eee3d2]">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="px-4 py-4 animate-pulse space-y-2.5">
+                  <div className="flex justify-between">
+                    <div className="h-6 w-36 rounded-lg bg-slate-100"></div>
+                    <div className="h-6 w-20 rounded-full bg-slate-100"></div>
+                  </div>
+                  <div className="h-4 w-4/5 rounded-md bg-slate-100"></div>
+                  <div className="h-3 w-1/2 rounded-md bg-slate-100"></div>
+                </div>
+              ))}
+            </div>
+          ) : capas.length === 0 ? (
+            <EmptyState icon={ListChecks} message="No CAPA actions found." />
+          ) : (
+            <ul className="divide-y divide-[#eee3d2]">
+              {capas.map((c) => {
+                const overdue = isOverdue(c);
+                const body = (
+                  <>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        <span className="px-2 py-0.5 rounded-lg bg-[#FAF3EC] border border-[#E9D3BC] font-mono font-bold text-[#5C1A22] text-[12px]">
+                          {c.capaNumber}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            c.type === 'CORRECTIVE' ? 'bg-orange-50 text-orange-700' : 'bg-sky-50 text-sky-700'
+                          }`}
+                        >
+                          {c.type === 'CORRECTIVE' ? 'Corrective' : 'Preventive'}
+                        </span>
+                        <span className="text-[11px] font-semibold text-slate-500 uppercase">{c.priority}</span>
+                      </div>
+                      <span className="shrink-0">
+                        <CapaStatusBadge status={c.status} />
+                      </span>
+                    </div>
+                    <p className="mt-2 font-bold text-[15px] leading-snug text-slate-900">{c.action}</p>
+                    {c.incidentId && (
+                      <p className="mt-1.5 flex items-start gap-1.5 text-[13px] text-slate-500">
+                        <FileText className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[#7A2430]" />
+                        <span className="min-w-0">
+                          <span className="font-mono font-semibold text-slate-700">{c.incidentId.incidentNumber}</span>
+                          {c.incidentId.title ? ` · ${c.incidentId.title}` : ''}
+                        </span>
+                      </p>
+                    )}
+                    <div className="mt-3 flex items-end justify-between gap-3">
+                      <div className="min-w-0 text-[13px]">
+                        <div className="font-semibold text-slate-900">{c.ownerDepartmentId?.name || '—'}</div>
+                        {c.ownerUserId?.name && <div className="text-slate-500">{c.ownerUserId.name}</div>}
+                      </div>
+                      <div className="shrink-0 text-right text-[13px]">
+                        <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Target</div>
+                        <div className={`font-semibold ${overdue ? 'text-red-700' : 'text-slate-800'}`}>
+                          {dayjs(c.targetDate).format('DD MMM YYYY')}
+                        </div>
+                        {overdue && (
+                          <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-red-50 border border-red-200 text-[11px] font-bold text-red-700">
+                            Overdue {dayjs().diff(dayjs(c.targetDate), 'day')}d
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                );
+                const stripe = overdue ? { boxShadow: 'inset 4px 0 0 #DC2626' } : undefined;
+                return (
+                  <li key={c._id}>
+                    {c.incidentId?._id ? (
+                      <Link to={`/incidents/${c.incidentId._id}`} className="block px-4 py-3.5 active:bg-[#fbf6ee] transition-colors" style={stripe}>
+                        {body}
+                        <div className="mt-2.5 flex items-center justify-end gap-1 text-[13px] font-semibold text-[#7A2430]">
+                          Open incident <ArrowRight className="w-3.5 h-3.5" />
+                        </div>
+                      </Link>
+                    ) : (
+                      <div className="px-4 py-3.5" style={stripe}>
+                        {body}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+        <div className="hidden md:block overflow-x-auto">
           <table className="data-table">
             <thead>
               <tr>

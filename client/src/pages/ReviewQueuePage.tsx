@@ -35,42 +35,42 @@ export default function ReviewQueuePage() {
   const isLoading = tab === 'PENDING' ? loadingPending : tab === 'RCA' ? loadingRca : loadingOverdue;
 
   return (
-    <div className="space-y-6 text-clinicalText-primary">
+    <div className="space-y-4 sm:space-y-6 text-clinicalText-primary">
       <PageHeader
         icon={ClipboardCheck}
         title="Review Queue"
         description="Review incidents submitted by HODs, or monitor RCA meetings requested from RCA Heads."
       >
-        <div className="flex items-center gap-3">
-          <div className="self-start md:self-auto shrink-0 px-4 py-2.5 rounded-2xl bg-black/20 border border-white/15 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
+        <div className="grid grid-cols-3 md:flex md:items-center gap-2 sm:gap-3">
+          <div className="md:self-auto shrink-0 px-2 sm:px-4 py-2.5 rounded-2xl bg-black/20 border border-white/15 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
             <div className="text-xl font-extrabold text-white leading-none">{pendingIncidents.length}</div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#E8C988] mt-0.5">Awaiting Review</div>
+            <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-[#E8C988] mt-0.5">Awaiting Review</div>
           </div>
-          <div className="self-start md:self-auto shrink-0 px-4 py-2.5 rounded-2xl bg-black/20 border border-white/15 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
+          <div className="md:self-auto shrink-0 px-2 sm:px-4 py-2.5 rounded-2xl bg-black/20 border border-white/15 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
             <div className="text-xl font-extrabold text-white leading-none">{rcaIncidents.length}</div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-purple-200 mt-0.5">RCA in progress</div>
+            <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-purple-200 mt-0.5">RCA in progress</div>
           </div>
-          <div className="self-start md:self-auto shrink-0 px-4 py-2.5 rounded-2xl bg-black/20 border border-white/15 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
+          <div className="md:self-auto shrink-0 px-2 sm:px-4 py-2.5 rounded-2xl bg-black/20 border border-white/15 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
             <div className="text-xl font-extrabold text-white leading-none">{overdueIncidents.length}</div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-red-200 mt-0.5">Overdue</div>
+            <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-red-200 mt-0.5">Overdue</div>
           </div>
         </div>
       </PageHeader>
 
       {/* Tabs */}
-      <div className="flex border-b border-clinicalBorder gap-2">
+      <div className="grid grid-cols-3 sm:flex border-b border-clinicalBorder sm:gap-2">
         <button
           type="button"
           onClick={() => setTab('PENDING')}
-          className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 cursor-pointer transition ${
+          className={`flex min-w-0 items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-1 sm:px-4 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 cursor-pointer transition ${
             tab === 'PENDING'
               ? 'border-[#5C1A22] text-[#5C1A22]'
               : 'border-transparent text-clinicalText-secondary hover:text-clinicalText-primary'
           }`}
         >
-          <ClipboardCheck className="w-4 h-4" />
-          <span>Pending Quality Review</span>
-          <span className="px-2 py-0.5 rounded-full text-[11px] bg-slate-100 text-slate-700">
+          <ClipboardCheck className="hidden sm:block w-4 h-4 shrink-0" />
+          <span>Pending<span className="hidden sm:inline"> Quality Review</span></span>
+          <span className="px-1.5 sm:px-2 py-0.5 rounded-full text-[11px] bg-slate-100 text-slate-700">
             {pendingIncidents.length}
           </span>
         </button>
@@ -78,15 +78,15 @@ export default function ReviewQueuePage() {
         <button
           type="button"
           onClick={() => setTab('RCA')}
-          className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 cursor-pointer transition ${
+          className={`flex min-w-0 items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-1 sm:px-4 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 cursor-pointer transition ${
             tab === 'RCA'
               ? 'border-purple-600 text-purple-700'
               : 'border-transparent text-clinicalText-secondary hover:text-clinicalText-primary'
           }`}
         >
-          <GitBranch className="w-4 h-4" />
-          <span>RCA Requested (RCA Head)</span>
-          <span className="px-2 py-0.5 rounded-full text-[11px] bg-purple-100 text-purple-800">
+          <GitBranch className="hidden sm:block w-4 h-4 shrink-0" />
+          <span>RCA<span className="hidden sm:inline"> Requested (RCA Head)</span></span>
+          <span className="px-1.5 sm:px-2 py-0.5 rounded-full text-[11px] bg-purple-100 text-purple-800">
             {rcaIncidents.length}
           </span>
         </button>
@@ -94,15 +94,15 @@ export default function ReviewQueuePage() {
         <button
           type="button"
           onClick={() => setTab('OVERDUE')}
-          className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 cursor-pointer transition ${
+          className={`flex min-w-0 items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-1 sm:px-4 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 cursor-pointer transition ${
             tab === 'OVERDUE'
               ? 'border-red-600 text-red-700'
               : 'border-transparent text-clinicalText-secondary hover:text-clinicalText-primary'
           }`}
         >
-          <AlarmClock className="w-4 h-4" />
-          <span>Overdue (past priority deadline)</span>
-          <span className="px-2 py-0.5 rounded-full text-[11px] bg-red-100 text-red-800">{overdueIncidents.length}</span>
+          <AlarmClock className="hidden sm:block w-4 h-4 shrink-0" />
+          <span>Overdue<span className="hidden sm:inline"> (past priority deadline)</span></span>
+          <span className="px-1.5 sm:px-2 py-0.5 rounded-full text-[11px] bg-red-100 text-red-800">{overdueIncidents.length}</span>
         </button>
       </div>
 

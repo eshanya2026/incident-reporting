@@ -231,7 +231,7 @@ export default function WhatsappTemplatesPage() {
   const limits = list?.limits;
 
   return (
-    <div className="space-y-6 pb-16 text-clinicalText-primary">
+    <div className="space-y-4 sm:space-y-6 pb-16 text-clinicalText-primary">
       <PageHeader
         icon={MessageCircle}
         title="WhatsApp Messages"

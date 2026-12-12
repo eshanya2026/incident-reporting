@@ -79,7 +79,7 @@ export function DepartmentHodDialog({
 
   return (
     <div
-      className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+      className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm modal-overlay flex p-3 sm:p-4 z-50 overflow-y-auto"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-clinicalBorder flex flex-col max-h-[90vh]">

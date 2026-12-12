@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { heroButtonClass } from '../components/ui/primitives';
 import { useQuery } from '@tanstack/react-query';
 import {
   BarChart3,
@@ -340,15 +341,15 @@ export default function QualityReportsPage() {
   };
 
   return (
-    <div className="space-y-6 text-[#172033]">
+    <div className="space-y-4 sm:space-y-6 text-[#172033]">
       {/* Title Card / Banner - dark theme */}
-      <div className="hero-banner p-6 sm:p-7 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4 print:hidden">
+      <div className="hero-banner p-4 sm:p-7 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4 print:hidden">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-white/10 text-[#E8C988] text-[12.5px] font-bold tracking-wide uppercase mb-2">
+          <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-white/10 text-[#E8C988] text-[11px] sm:text-[12.5px] font-bold tracking-wide uppercase mb-2">
             <span>AUDIT & COMPLIANCE REGISTERS</span>
           </div>
-          <h2 className="text-2xl font-bold text-white flex items-start space-x-2.5">
-            <BarChart3 className="w-6 h-6 shrink-0 mt-1 text-[#D4A954]" />
+          <h2 className="text-xl sm:text-2xl font-bold text-white flex items-start space-x-2.5">
+            <BarChart3 className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 mt-1 text-[#D4A954]" />
             <span>NABH & Quality Compliance Registers</span>
           </h2>
           <p className="text-xs text-slate-300/80 mt-1">
@@ -357,36 +358,36 @@ export default function QualityReportsPage() {
         </div>
 
         {/* Action Buttons: Export CSV, Excel, Print (registers only) */}
-        <div className={`flex flex-wrap items-center gap-2.5 ${isRegister ? '' : 'hidden'}`}>
+        <div className={`grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 ${isRegister ? '' : 'hidden'}`}>
           <button
             type="button"
             onClick={handleExportCsv}
             disabled={isExporting}
-            className="px-4 py-2.5 bg-white/10 border border-white/15 hover:bg-white/15 text-white font-semibold text-xs rounded-xl flex items-center space-x-2 transition cursor-pointer disabled:opacity-50"
+            className="px-2 sm:px-4 py-2.5 bg-white/10 border border-white/15 hover:bg-white/15 text-white font-semibold text-xs rounded-xl flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap transition cursor-pointer disabled:opacity-50"
             title="Download CSV"
           >
             <Download className="w-4 h-4 text-[#E8C988]" />
-            <span>Export CSV</span>
+            <span><span className="hidden sm:inline">Export </span>CSV</span>
           </button>
 
           <button
             type="button"
             onClick={handleExportExcel}
-            className="px-4 py-2.5 bg-white/10 border border-white/15 hover:bg-white/15 text-white font-semibold text-xs rounded-xl flex items-center space-x-2 transition cursor-pointer"
+            className="px-2 sm:px-4 py-2.5 bg-white/10 border border-white/15 hover:bg-white/15 text-white font-semibold text-xs rounded-xl flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap transition cursor-pointer"
             title="Download Excel spreadsheet"
           >
             <FileSpreadsheet className="w-4 h-4 text-[#34D399]" />
-            <span>Export Excel</span>
+            <span><span className="hidden sm:inline">Export </span>Excel</span>
           </button>
 
           <button
             type="button"
             onClick={handlePrint}
-            className="px-4 py-2.5 bg-gradient-to-r from-[#5C1A22] via-[#7A2430] to-[#9C3A42] hover:brightness-110 active:scale-[0.99] text-white font-semibold text-xs rounded-xl shadow-button-red flex items-center space-x-2 transition cursor-pointer"
+            className={`${heroButtonClass.replace('px-5', 'px-2 sm:px-5')} whitespace-nowrap`}
             title="Print or Save PDF"
           >
-            <Printer className="w-4 h-4 text-white" />
-            <span>Print / PDF</span>
+            <Printer className="w-4 h-4 text-[#7A2430]" />
+            <span>Print<span className="hidden sm:inline"> / PDF</span></span>
           </button>
         </div>
       </div>
@@ -417,9 +418,9 @@ export default function QualityReportsPage() {
             setSearchQuery('');
           }}
           tabs={[
-            { key: 'INCIDENTS', label: 'Incident Master Register', count: filteredIncidents.length },
-            { key: 'CAPA', label: 'CAPA Compliance Register', count: filteredCapas.length },
-            { key: 'MONTHLY', label: 'Monthly Report' },
+            { key: 'INCIDENTS', label: 'Incident Master Register', shortLabel: 'Incidents', count: filteredIncidents.length },
+            { key: 'CAPA', label: 'CAPA Compliance Register', shortLabel: 'CAPA', count: filteredCapas.length },
+            { key: 'MONTHLY', label: 'Monthly Report', shortLabel: 'Monthly' },
             { key: 'TRENDS', label: 'Trends' },
           ]}
         />
@@ -431,7 +432,7 @@ export default function QualityReportsPage() {
       {isRegister && (
         <>
       {/* KPI Metric Summary Strip */}
-      <div key={activeTab} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 print:hidden animate-tab-panel-in">
+      <div key={activeTab} className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 print:hidden animate-tab-panel-in">
         {activeTab === 'INCIDENTS' ? (
           <>
             <StatTile label="Total in register" value={incidentSummary.total} icon={FileText} tone="red" hint="Matching filters" />
@@ -490,9 +491,9 @@ export default function QualityReportsPage() {
           </button>
         </div>
 
-        <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 ${activeTab === 'INCIDENTS' ? 'lg:grid-cols-6' : 'lg:grid-cols-5'}`}>
+        <div className={`grid grid-cols-2 gap-3 ${activeTab === 'INCIDENTS' ? 'lg:grid-cols-6' : 'lg:grid-cols-5'}`}>
           {/* Quick Search */}
-          <div className="lg:col-span-1">
+          <div className="col-span-2 lg:col-span-1">
             <label className="block text-xs font-semibold text-slate-600 mb-1.5">Search keywords</label>
             <SearchInput
               value={searchQuery}
@@ -581,11 +582,11 @@ export default function QualityReportsPage() {
               />
             </div>
           ) : (
-            <div>
+            <div className="col-span-2 sm:col-span-1">
               <label className="block text-xs font-semibold text-slate-600 mb-1.5">CAPA Status & Compliance</label>
               <div className="flex items-center space-x-2">
                 <SearchableSelect
-                  containerClassName="block w-full"
+                  containerClassName="block w-full min-w-0"
                   value={capaStatus}
                   onChange={setCapaStatus}
                   options={[

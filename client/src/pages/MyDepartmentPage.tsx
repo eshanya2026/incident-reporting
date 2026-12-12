@@ -30,12 +30,12 @@ export default function MyDepartmentPage() {
 
   const tabs = [
     { key: 'work', label: 'To work on', count: toWork.length },
-    { key: 'review', label: 'With Quality for review', count: withQuality.length },
-    { key: 'history', label: 'All department incidents' },
+    { key: 'review', label: 'With Quality for review', shortLabel: 'With Quality', count: withQuality.length },
+    { key: 'history', label: 'All department incidents', shortLabel: 'All incidents' },
   ] as const;
 
   return (
-    <div className="space-y-6 text-clinicalText-primary">
+    <div className="space-y-4 sm:space-y-6 text-clinicalText-primary">
       <PageHeader
         icon={Building2}
         title="My Department's Incidents"
@@ -43,7 +43,7 @@ export default function MyDepartmentPage() {
       />
 
       {tab === 'work' && toWork.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-3 gap-2 sm:gap-4">
           {WORK_STATUSES.map((s, i) => (
             <StatTile
               key={s}
@@ -69,7 +69,7 @@ export default function MyDepartmentPage() {
       <TabBar
         active={tab}
         onChange={setTab}
-        tabs={tabs.map((t) => ({ key: t.key, label: t.label, count: 'count' in t ? t.count : undefined }))}
+        tabs={tabs.map((t) => ({ key: t.key, label: t.label, shortLabel: 'shortLabel' in t ? t.shortLabel : undefined, count: 'count' in t ? t.count : undefined }))}
       />
 
       {tab === 'work' && (

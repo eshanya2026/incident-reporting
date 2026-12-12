@@ -13,9 +13,39 @@ export default function WorkflowStepper({ status }: { status: string }) {
 
   const current = WORKFLOW_STEPS.findIndex((s) => s.statuses.includes(status as any));
 
+  const closed = status === 'CLOSED';
+  const stepNo = closed ? WORKFLOW_STEPS.length : Math.max(current, 0) + 1;
+  const currentStep = WORKFLOW_STEPS[stepNo - 1];
+  const nextStep = closed ? undefined : WORKFLOW_STEPS[stepNo];
+
   return (
     <div className="bg-white border border-clinicalBorder rounded-xl shadow-card px-4 py-3">
-      <ol className="flex items-start flex-1 min-w-0 overflow-x-auto">
+      {/* Phones: the current step with a segmented progress bar (the full row does not fit) */}
+      <div className="sm:hidden">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-clinicalText-muted">
+              Step {stepNo} of {WORKFLOW_STEPS.length}
+            </p>
+            <p className={`text-sm font-bold truncate ${closed ? 'text-emerald-700' : 'text-[#5C1A22]'}`}>
+              {closed ? 'Closed' : currentStep?.label}
+            </p>
+          </div>
+          {nextStep && <p className="text-[12px] text-clinicalText-muted text-right shrink-0">Next: {nextStep.label}</p>}
+          {closed && <Check className="w-5 h-5 text-emerald-600 shrink-0" />}
+        </div>
+        <div className="flex gap-1 mt-2.5" aria-hidden="true">
+          {WORKFLOW_STEPS.map((step, i) => (
+            <span
+              key={step.key}
+              className={`h-1.5 flex-1 rounded-full ${
+                closed || i < current ? 'bg-emerald-500' : i === current ? 'bg-[#5C1A22]' : 'bg-slate-200'
+              }`}
+            />
+          ))}
+        </div>
+      </div>
+      <ol className="hidden sm:flex items-start flex-1 min-w-0 overflow-x-auto">
         {WORKFLOW_STEPS.map((step, i) => {
           const done = i < current || status === 'CLOSED';
           const active = i === current && status !== 'CLOSED';

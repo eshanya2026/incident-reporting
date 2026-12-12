@@ -40,7 +40,7 @@ export default function CopiedToMePage() {
   }, [queryClient]);
 
   return (
-    <div className="space-y-6 text-clinicalText-primary">
+    <div className="space-y-4 sm:space-y-6 text-clinicalText-primary">
       <PageHeader
         icon={Forward}
         title="Copied to me"

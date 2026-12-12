@@ -94,7 +94,7 @@ export default function IncidentTable({
       case 'title': {
         const flag = highlight?.(inc);
         return (
-          <div className="min-w-[14rem] max-w-md">
+          <div className="md:min-w-[14rem] max-w-md">
             <div className="font-bold text-slate-900 text-sm leading-snug line-clamp-2">{inc.title}</div>
             <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
               {flag && (
@@ -234,10 +234,67 @@ export default function IncidentTable({
   };
 
   const colSpan = columns.length + 1;
+  // Phones: number and status head the card, the title follows, everything else sits in a grid
+  const cardDetails = columns.filter((c) => c !== 'number' && c !== 'status' && c !== 'title');
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-card overflow-hidden">
-      <div className="overflow-x-auto">
+      <div className="md:hidden">
+        {loading ? (
+          <div className="divide-y divide-[#eee3d2]">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="px-4 py-4 animate-pulse space-y-2.5">
+                <div className="flex justify-between">
+                  <div className="h-6 w-32 rounded-lg bg-slate-100"></div>
+                  <div className="h-6 w-24 rounded-full bg-slate-100"></div>
+                </div>
+                <div className="h-4 w-4/5 rounded-md bg-slate-100"></div>
+                <div className="h-3 w-1/2 rounded-md bg-slate-100"></div>
+              </div>
+            ))}
+          </div>
+        ) : incidents.length === 0 ? (
+          <EmptyState icon={FileSearch} message={empty} />
+        ) : (
+          <ul className="divide-y divide-[#eee3d2]">
+            {incidents.map((inc) => {
+              const flagged = Boolean(highlight?.(inc));
+              const stripe = SEVERITY_COLOR[inc.severity] ?? '#CBD5E1';
+              return (
+                <li key={inc._id}>
+                  <Link
+                    to={`/incidents/${inc._id}`}
+                    className={`block px-4 py-3.5 transition-colors active:bg-[#fbf6ee] ${flagged ? 'bg-amber-50/60' : ''}`}
+                    style={{ boxShadow: `inset 4px 0 0 ${stripe}` }}
+                  >
+                    {(columns.includes('number') || columns.includes('status')) && (
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        {columns.includes('number') ? cell(inc, 'number') : <span />}
+                        {columns.includes('status') && cell(inc, 'status')}
+                      </div>
+                    )}
+                    {columns.includes('title') && <div className="mt-2">{cell(inc, 'title')}</div>}
+                    {cardDetails.length > 0 && (
+                      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 mt-3">
+                        {cardDetails.map((c) => (
+                          <div key={c} className="min-w-0 text-[13px]">
+                            <dt className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">{HEADERS[c]}</dt>
+                            <dd className="mt-1 break-words">{cell(inc, c)}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+                    <div className="mt-3 flex items-center justify-end gap-1 text-[13px] font-semibold text-[#7A2430]">
+                      Open <ArrowRight className="w-3.5 h-3.5" />
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      <div className="hidden md:block overflow-x-auto">
         <table className="data-table">
           <thead>
             <tr>

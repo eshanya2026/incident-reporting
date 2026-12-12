@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { FileText, PlusCircle, AlertTriangle } from 'lucide-react';
 import { api } from '../lib/api';
-import { PageHeader } from '../components/ui/primitives';
+import { PageHeader, heroButtonClass } from '../components/ui/primitives';
 import IncidentTable from '../components/incident/IncidentTable';
 import { FilterChips } from '../components/ui/listKit';
 
@@ -32,13 +32,13 @@ export default function MyReportsPage() {
   );
 
   return (
-    <div className="space-y-6 text-clinicalText-primary">
+    <div className="space-y-4 sm:space-y-6 text-clinicalText-primary">
       <PageHeader icon={FileText} title="My Reports" description="Incidents you reported and where each one is now.">
         <Link
           to="/incidents/new"
-          className="px-5 py-2.5 bg-gradient-to-r from-[#5C1A22] via-[#7A2430] to-[#9C3A42] hover:brightness-110 text-white font-semibold text-xs rounded-xl shadow-button-red transition flex items-center space-x-2 self-start md:self-auto"
+          className={`${heroButtonClass} self-start md:self-auto`}
         >
-          <PlusCircle className="w-4 h-4" />
+          <PlusCircle className="w-4 h-4 text-[#7A2430]" />
           <span>Report Incident</span>
         </Link>
       </PageHeader>

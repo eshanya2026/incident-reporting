@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { FileSpreadsheet, X } from 'lucide-react';
+import { FileSpreadsheet, SlidersHorizontal, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { STATUS_META, STATUS_ORDER, SEVERITY_META } from '../lib/incidentMeta';
 import { PageHeader } from '../components/ui/primitives';
@@ -17,6 +17,8 @@ export default function IncidentRegisterPage() {
   const [categoryId, setCategoryId] = useState('');
   const [severity, setSeverity] = useState('');
   const [page, setPage] = useState(1);
+  // Phones: the four dropdowns fold away behind a "Filters" button
+  const [showFilters, setShowFilters] = useState(false);
 
   // Queries
   const { data: departmentsData } = useQuery({
@@ -66,15 +68,15 @@ export default function IncidentRegisterPage() {
   };
 
   return (
-    <div className="space-y-6 text-clinicalText-primary">
+    <div className="space-y-4 sm:space-y-6 text-clinicalText-primary">
       <PageHeader
         icon={FileSpreadsheet}
         title="All Incidents"
         description="Every reported incident with its responsible department and current status."
       >
-        <div className="self-start md:self-auto shrink-0 px-5 py-3 rounded-2xl bg-black/20 border border-white/15 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
-          <div className="text-2xl font-extrabold text-white leading-none">{meta.total}</div>
-          <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[#E8C988] mt-1">
+        <div className="self-start md:self-auto shrink-0 flex md:block items-baseline gap-2 px-4 py-2 md:px-5 md:py-3 rounded-2xl bg-black/20 border border-white/15 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
+          <div className="text-xl md:text-2xl font-extrabold text-white leading-none">{meta.total}</div>
+          <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[#E8C988] md:mt-1">
             {activeFilters ? 'Matching' : 'Total'} incidents
           </div>
         </div>
@@ -83,14 +85,35 @@ export default function IncidentRegisterPage() {
       {/* Search & Filter Bar */}
       <FilterBar>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3">
-          <SearchInput
-            value={search}
-            onChange={(v) => {
-              setSearch(v);
-              setPage(1);
-            }}
-            placeholder="Search INC #, title, UHID..."
-          />
+          <div className="flex gap-2">
+            <SearchInput
+              value={search}
+              onChange={(v) => {
+                setSearch(v);
+                setPage(1);
+              }}
+              placeholder="Search INC #, title, UHID..."
+              className="flex-1 min-w-0"
+            />
+            <button
+              type="button"
+              onClick={() => setShowFilters((o) => !o)}
+              aria-expanded={showFilters}
+              className={`md:hidden shrink-0 inline-flex items-center gap-1.5 h-10 px-3 rounded-xl border text-sm font-semibold transition cursor-pointer ${
+                showFilters || activeFilters - (search ? 1 : 0) > 0
+                  ? 'bg-[#FAF3EC] border-[#5C1A22]/30 text-[#5C1A22]'
+                  : 'bg-white border-slate-200 text-slate-600'
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+              Filters
+              {activeFilters - (search ? 1 : 0) > 0 && (
+                <span className="min-w-[20px] px-1 rounded-full bg-[#5C1A22] text-white text-[11px] font-bold">{activeFilters - (search ? 1 : 0)}</span>
+              )}
+            </button>
+          </div>
+
+          <div className={showFilters ? 'contents' : 'hidden md:contents'}>
 
           <SearchableSelect
             value={departmentId}
@@ -145,6 +168,7 @@ export default function IncidentRegisterPage() {
             searchPlaceholder="Search severities..."
             className={filterControlClass}
           />
+          </div>
         </div>
 
         {activeFilters > 0 && (
@@ -171,7 +195,7 @@ export default function IncidentRegisterPage() {
           empty="No incidents match the filters."
         />
 
-        <div className="px-5 py-3 bg-white rounded-2xl border border-slate-200 shadow-card text-sm text-slate-500">
+        <div className="px-4 sm:px-5 py-3 bg-white rounded-2xl border border-slate-200 shadow-card text-sm text-slate-500">
           <Pagination page={meta.page} totalPages={meta.totalPages} total={meta.total} onChange={setPage} />
         </div>
       </div>

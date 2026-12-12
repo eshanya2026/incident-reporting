@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { useIsPhone } from '../lib/useMediaQuery';
+import { heroButtonClass } from '../components/ui/primitives';
 import {
   Activity,
   AlertTriangle,
@@ -124,6 +126,7 @@ function StackedLocationChart({
   if (data.length === 0) {
     return <div className="h-60 flex items-center justify-center text-xs text-[#94A3B8]">No location data recorded in this period</div>;
   }
+  const isPhone = useIsPhone();
   const rowHeight = 40;
   const chartHeight = Math.max(220, data.length * rowHeight + 20);
 
@@ -137,8 +140,8 @@ function StackedLocationChart({
             <YAxis
               type="category"
               dataKey="location"
-              tick={truncatedTick(22, { textAnchor: 'end' })}
-              width={150}
+              tick={truncatedTick(isPhone ? 14 : 22, { textAnchor: 'end' })}
+              width={isPhone ? 112 : 150}
               axisLine={{ stroke: '#E2E8F0' }}
               tickLine={false}
             />
@@ -187,6 +190,7 @@ function HorizontalBarChart({
   if (data.length === 0) {
     return <div className="h-60 flex items-center justify-center text-xs text-[#94A3B8]">No data recorded in this period</div>;
   }
+  const isPhone = useIsPhone();
   const rowHeight = 34;
   const chartHeight = Math.max(200, data.length * rowHeight + 20);
 
@@ -199,8 +203,8 @@ function HorizontalBarChart({
           <YAxis
             type="category"
             dataKey="name"
-            tick={truncatedTick(22, { textAnchor: 'end' })}
-            width={150}
+            tick={truncatedTick(isPhone ? 14 : 22, { textAnchor: 'end' })}
+            width={isPhone ? 112 : 150}
             axisLine={{ stroke: '#E2E8F0' }}
             tickLine={false}
           />
@@ -245,20 +249,20 @@ function KpiCard({
   captionColor?: string;
 }) {
   const className =
-    'bg-white p-5 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 group block';
+    'bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 group block min-w-0';
   const content = (
     <>
       <div
-        className="w-10 h-10 rounded-xl flex items-center justify-center mb-4 group-hover:scale-105 transition"
+        className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center mb-2.5 sm:mb-4 group-hover:scale-105 transition"
         style={{ backgroundColor: badgeColor }}
       >
-        <Icon className="w-5 h-5 text-white" />
+        <Icon className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
       </div>
-      <div className="text-xs font-semibold text-slate-500">{label}</div>
-      <div className="text-[28px] font-bold leading-none mt-2 tracking-tight" style={{ color: valueColor }}>
+      <div className="text-xs font-semibold text-slate-500 leading-snug">{label}</div>
+      <div className="text-2xl sm:text-[28px] font-bold leading-none mt-1.5 sm:mt-2 tracking-tight" style={{ color: valueColor }}>
         {value}
       </div>
-      <div className="text-[12.5px] mt-2 font-medium truncate" style={{ color: captionColor }}>
+      <div className="text-[12px] sm:text-[12.5px] mt-1.5 sm:mt-2 font-medium leading-snug sm:truncate" style={{ color: captionColor }}>
         {caption}
       </div>
     </>
@@ -280,11 +284,12 @@ const SEVERITY_CONFIG: Record<number, { color: string; label: string; short: str
   5: { color: '#6B1418', label: 'Severity 5 – Sentinel Event', short: 'Sentinel' },
 };
 
-const PERIOD_OPTIONS: Array<{ key: '3m' | '6m' | '12m' | 'all'; label: string }> = [
-  { key: '3m', label: '3 Months' },
-  { key: '6m', label: '6 Months' },
-  { key: '12m', label: '12 Months' },
-  { key: 'all', label: 'All Time' },
+/** short: the label on phones, where the four buttons share the banner's width. */
+const PERIOD_OPTIONS: Array<{ key: '3m' | '6m' | '12m' | 'all'; label: string; short: string }> = [
+  { key: '3m', label: '3 Months', short: '3 mo' },
+  { key: '6m', label: '6 Months', short: '6 mo' },
+  { key: '12m', label: '12 Months', short: '12 mo' },
+  { key: 'all', label: 'All Time', short: 'All time' },
 ];
 
 export default function DashboardPage() {
@@ -428,12 +433,12 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="space-y-7 text-[#172033]">
+    <div className="space-y-4 sm:space-y-7 text-[#172033]">
       {/* Hero Banner with Role-Specific Title and Period Controls - dark theme */}
-      <div className="hero-banner rounded-2xl p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <div className="hero-banner rounded-2xl p-4 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6">
         {/* Editorial Content */}
         <div className="max-w-2xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#E8C988] text-[12.5px] font-bold tracking-wide uppercase mb-3">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#E8C988] text-[11px] sm:text-[12.5px] font-bold tracking-wide uppercase mb-2.5 sm:mb-3">
             <span className="w-1.5 h-1.5 rounded-full bg-[#D4A954]"></span>
             <span>
               {isHod
@@ -441,10 +446,10 @@ export default function DashboardPage() {
                 : 'Hospital-Wide Safety & Compliance Overview'}
             </span>
           </div>
-          <h2 className="text-2xl sm:text-[28px] font-bold tracking-tight text-white leading-tight">
+          <h2 className="text-xl sm:text-[28px] font-bold tracking-tight text-white leading-tight">
             {isHod ? `${overview?.department?.name || 'Department'} Safety Dashboard` : 'Quality & Incident Analytics Dashboard'}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-300/80 mt-1.5 leading-relaxed">
+          <p className="text-[13px] sm:text-sm text-slate-300/80 mt-1.5 leading-relaxed">
             {isHod
               ? 'Real-time investigation progress, root cause analysis, and CAPA resolution for incidents assigned to your department.'
               : 'Continuous monitoring of hospital incidents across triage, investigation, RCA, CAPA closure, and NABH compliance.'}
@@ -452,20 +457,22 @@ export default function DashboardPage() {
         </div>
 
         {/* Right Controls: Period Selector & Refresh */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 shrink-0">
-          <div className="inline-flex p-1 bg-black/25 border border-white/15 rounded-xl backdrop-blur-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex-1 sm:flex-none grid grid-cols-4 sm:inline-flex p-1 bg-black/25 border border-white/15 rounded-xl backdrop-blur-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
             {PERIOD_OPTIONS.map((opt) => (
               <button
                 key={opt.key}
                 type="button"
                 onClick={() => setPeriod(opt.key)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition duration-150 cursor-pointer ${
+                aria-pressed={period === opt.key}
+                className={`px-2 sm:px-3 py-1.5 text-xs font-semibold whitespace-nowrap rounded-lg transition duration-150 cursor-pointer ${
                   period === opt.key
-                    ? 'bg-gradient-to-b from-[#A8554F] to-[#4F161C] text-white shadow-[0_4px_10px_-2px_rgba(156,58,66,0.6),inset_0_1px_0_rgba(255,255,255,0.35)]'
+                    ? 'bg-gradient-to-b from-white to-[#FBF1E3] text-[#5C1A22] ring-1 ring-[#D4A954]/70 shadow-[0_4px_12px_-4px_rgba(0,0,0,0.55)]'
                     : 'text-slate-300 hover:text-white hover:bg-white/10'
                 }`}
               >
-                {opt.label}
+                <span className="sm:hidden">{opt.short}</span>
+                <span className="hidden sm:inline">{opt.label}</span>
               </button>
             ))}
           </div>
@@ -483,9 +490,9 @@ export default function DashboardPage() {
           {canReport && (
             <Link
               to="/incidents/new"
-              className="px-4 py-2.5 bg-gradient-to-r from-[#5C1A22] via-[#7A2430] to-[#9C3A42] hover:brightness-110 active:scale-[0.99] text-white font-semibold text-xs rounded-xl shadow-button-red transition duration-180 flex items-center space-x-2 shrink-0 cursor-pointer"
+              className={`${heroButtonClass} w-full sm:w-auto shrink-0`}
             >
-              <PlusCircle className="w-4 h-4 text-white" />
+              <PlusCircle className="w-4 h-4 text-[#7A2430]" />
               <span>Report Incident</span>
             </Link>
           )}
@@ -494,7 +501,7 @@ export default function DashboardPage() {
 
       {/* Loading Skeleton */}
       {isLoading && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
           {[1, 2, 3, 4, 5, 6].map((i) => (
             <div key={i} className="bg-white p-5 rounded-2xl border border-slate-100 animate-pulse h-32">
               <div className="h-4 bg-slate-200 rounded w-24 mb-3"></div>
@@ -510,7 +517,7 @@ export default function DashboardPage() {
         <>
           {isHospitalWide ? (
             /* Quality & Admin KPI Cards */
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 sm:gap-5">
+            <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-5">
               <KpiCard
                 to="/triage"
                 icon={Inbox}
@@ -566,7 +573,7 @@ export default function DashboardPage() {
             </div>
           ) : (
             /* HOD Role-Specific KPI Cards */
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 sm:gap-5">
+            <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-5">
               <KpiCard
                 to="/my-department"
                 icon={Building2}
@@ -617,9 +624,9 @@ export default function DashboardPage() {
           )}
 
           {/* Turnaround Time Metric Strip (NABH Turnaround Benchmarks) */}
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-card">
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 sm:p-5 shadow-card">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#F1F5F9] pb-3 mb-4">
-              <div className="flex items-center space-x-2">
+              <div className="flex items-start sm:items-center gap-2">
                 <Clock className="w-4.5 h-4.5 text-[#5C1A22]" />
                 <h3 className="font-bold text-sm text-[#172033]">
                   Workflow Turnaround Times (Median Days over Closed Incidents)
@@ -630,7 +637,7 @@ export default function DashboardPage() {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col justify-between">
                 <span className="text-[12.5px] font-semibold text-[#64748B] uppercase tracking-wider">
                   1. Staff Report → Quality Assign
@@ -682,10 +689,10 @@ export default function DashboardPage() {
           </div>
 
           {/* Analytics Charts Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
             {/* Monthly Trend: Reported vs Closed */}
-            <div className="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-4">
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-3 mb-4">
                 <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                   <TrendingUp className="w-4.5 h-4.5 text-[#5C1A22]" />
                   <span>Monthly Trend — Reported vs Closed</span>
@@ -693,14 +700,14 @@ export default function DashboardPage() {
                 <div className="flex items-center gap-2">
                   {momDelta !== null && (
                     <span
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#475569] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]"
+                      className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-[#475569] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]"
                       title="Reports in the latest month vs the month before"
                     >
                       {momDelta >= 0 ? <ArrowUp className="w-3.5 h-3.5" /> : <ArrowDown className="w-3.5 h-3.5" />}
                       {Math.abs(momDelta)}% vs last month
                     </span>
                   )}
-                  <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                  <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                     {period.toUpperCase()} View
                   </span>
                 </div>
@@ -736,18 +743,18 @@ export default function DashboardPage() {
             </div>
 
             {/* Severity Breakdown Donut Chart */}
-            <div className="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-4">
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-3 mb-4">
                 <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                   <ShieldAlert className="w-4.5 h-4.5 text-[#5C1A22]" />
                   <span>Severity Distribution (NABH Scale)</span>
                 </h3>
-                <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                   Levels 1 – 5
                 </span>
               </div>
 
-              <div className="h-72 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="sm:h-72 flex flex-col sm:flex-row items-center justify-between gap-4">
                 {totalSeverityCount === 0 ? (
                   <div className="w-full h-full flex items-center justify-center text-xs text-[#94A3B8]">
                     No incident severity records found in this period
@@ -814,18 +821,18 @@ export default function DashboardPage() {
             </div>
 
             {/* All Incidents by Status */}
-            <div className="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-4">
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-3 mb-4">
                 <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                   <PieChartIcon className="w-4.5 h-4.5 text-[#5C1A22]" />
                   <span>All Incidents by Status</span>
                 </h3>
-                <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                   {period.toUpperCase()} View
                 </span>
               </div>
 
-              <div className="h-72 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="sm:h-72 flex flex-col sm:flex-row items-center justify-between gap-4">
                 {totalStatusCount === 0 ? (
                   <div className="w-full h-full flex items-center justify-center text-xs text-[#94A3B8]">
                     No incidents reported in this period
@@ -891,13 +898,13 @@ export default function DashboardPage() {
 
             {/* Department Distribution (Hospital-Wide) */}
             {isHospitalWide && (
-              <div className="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-between">
-                <div className="flex items-center justify-between mb-4">
+              <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-between">
+                <div className="flex items-center justify-between gap-3 mb-4">
                   <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                     <Building2 className="w-4.5 h-4.5 text-[#5C1A22]" />
                     <span>Incidents by Responsible Department</span>
                   </h3>
-                  <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                  <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                     Top Departments
                   </span>
                 </div>
@@ -907,13 +914,13 @@ export default function DashboardPage() {
             )}
 
             {/* Incident Categories Breakdown */}
-            <div className={`bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-between ${!isHospitalWide ? 'lg:col-span-2' : ''}`}>
-              <div className="flex items-center justify-between mb-4">
+            <div className={`bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-between ${!isHospitalWide ? 'lg:col-span-2' : ''}`}>
+              <div className="flex items-center justify-between gap-3 mb-4">
                 <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                   <BarChart2 className="w-4.5 h-4.5 text-[#5C1A22]" />
                   <span>Top Incident Categories</span>
                 </h3>
-                <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                   Frequency Analysis
                 </span>
               </div>
@@ -946,13 +953,13 @@ export default function DashboardPage() {
             </div>
 
             {/* Incidents by Type (Category Domain) */}
-            <div className="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-4">
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-3 mb-4">
                 <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                   <Tag className="w-4.5 h-4.5 text-[#5C1A22]" />
                   <span>Incidents by Type</span>
                 </h3>
-                <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                   By Category Domain
                 </span>
               </div>
@@ -985,13 +992,13 @@ export default function DashboardPage() {
             </div>
 
             {/* Highest Incidents Reported — Location Wise */}
-            <div className="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-between lg:col-span-2">
-              <div className="flex items-center justify-between mb-4">
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-between lg:col-span-2">
+              <div className="flex items-center justify-between gap-3 mb-4">
                 <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                   <MapPin className="w-4.5 h-4.5 text-[#5C1A22]" />
                   <span>Highest Incidents Reported — Location Wise</span>
                 </h3>
-                <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                   Top 10 Locations
                 </span>
               </div>
@@ -1000,13 +1007,13 @@ export default function DashboardPage() {
             </div>
 
             {/* Overdue Incidents */}
-            <div className="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-4">
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-3 mb-4">
                 <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                   <Hourglass className="w-4.5 h-4.5 text-[#5C1A22]" />
                   <span>Overdue Incidents</span>
                 </h3>
-                <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                   Still Open
                 </span>
               </div>
@@ -1039,13 +1046,13 @@ export default function DashboardPage() {
             </div>
 
             {/* Resolved vs Unresolved Incidents */}
-            <div className="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-4">
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-3 mb-4">
                 <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                   <CheckCircle2 className="w-4.5 h-4.5 text-[#5C1A22]" />
                   <span>Resolved vs Unresolved Incidents</span>
                 </h3>
-                <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                   By Month Reported
                 </span>
               </div>
@@ -1083,13 +1090,13 @@ export default function DashboardPage() {
             </div>
 
             {/* CAPA Effectiveness */}
-            <div className="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-center">
-              <div className="flex items-center justify-between mb-4">
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-center">
+              <div className="flex items-center justify-between gap-3 mb-4">
                 <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                   <CheckCircle2 className="w-4.5 h-4.5 text-[#5C1A22]" />
                   <span>CAPA Effectiveness</span>
                 </h3>
-                <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                   Reviewed This Period
                 </span>
               </div>
@@ -1127,13 +1134,13 @@ export default function DashboardPage() {
             </div>
 
             {/* Recurring Incident Hotspots */}
-            <div className="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-between lg:col-span-2">
-              <div className="flex items-center justify-between mb-4">
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-between lg:col-span-2">
+              <div className="flex items-center justify-between gap-3 mb-4">
                 <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                   <Repeat className="w-4.5 h-4.5 text-[#5C1A22]" />
                   <span>Recurring Incident Hotspots</span>
                 </h3>
-                <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                   Same Location & Category, 2+ Times
                 </span>
               </div>
@@ -1173,13 +1180,13 @@ export default function DashboardPage() {
             </div>
 
             {/* Risk Rating Distribution */}
-            <div className="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-center">
-              <div className="flex items-center justify-between mb-4">
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-center">
+              <div className="flex items-center justify-between gap-3 mb-4">
                 <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                   <Gauge className="w-4.5 h-4.5 text-[#5C1A22]" />
                   <span>Risk Rating Distribution</span>
                 </h3>
-                <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                   Closed This Period
                 </span>
               </div>
@@ -1219,13 +1226,13 @@ export default function DashboardPage() {
             </div>
 
             {/* Highest-Risk Incidents */}
-            <div className="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-between lg:col-span-2">
-              <div className="flex items-center justify-between mb-4">
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-between lg:col-span-2">
+              <div className="flex items-center justify-between gap-3 mb-4">
                 <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                   <ShieldAlert className="w-4.5 h-4.5 text-[#5C1A22]" />
                   <span>Highest-Risk Incidents</span>
                 </h3>
-                <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                   High &amp; Extreme Band
                 </span>
               </div>
@@ -1249,7 +1256,7 @@ export default function DashboardPage() {
                       {risk.highRiskIncidents.map((r: any) => (
                         <tr key={r.incidentNumber} className="border-b border-[#F8FAFC] last:border-0">
                           <td className="py-2 pr-2 font-mono text-[#5C1A22] whitespace-nowrap">{r.incidentNumber}</td>
-                          <td className="py-2 pr-2 text-[#475569] max-w-[320px] truncate">{r.title}</td>
+                          <td className="py-2 pr-2 text-[#475569] sm:max-w-[320px] sm:truncate">{r.title}</td>
                           <td className="py-2 pr-2 text-right font-bold text-[#172033]">{r.score}/25</td>
                           <td className="py-2 pl-2 text-right">
                             <span
@@ -1269,13 +1276,13 @@ export default function DashboardPage() {
 
             {/* Risk by Department — hospital-wide view only */}
             {riskByDeptChartData.length > 0 && (
-              <div className="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-between lg:col-span-2">
-                <div className="flex items-center justify-between mb-4">
+              <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-between lg:col-span-2">
+                <div className="flex items-center justify-between gap-3 mb-4">
                   <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                     <Building2 className="w-4.5 h-4.5 text-[#5C1A22]" />
                     <span>High/Extreme Risk Incidents by Department</span>
                   </h3>
-                  <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                  <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                     Closed This Period
                   </span>
                 </div>
@@ -1285,18 +1292,18 @@ export default function DashboardPage() {
             )}
 
             {/* All Incidents by Affected Victims */}
-            <div className="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-4">
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-3 mb-4">
                 <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                   <Users className="w-4.5 h-4.5 text-[#5C1A22]" />
                   <span>All Incidents by Affected Victims</span>
                 </h3>
-                <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                   {period.toUpperCase()} View
                 </span>
               </div>
 
-              <div className="h-72 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="sm:h-72 flex flex-col sm:flex-row items-center justify-between gap-4">
                 {totalAffectedPersonCount === 0 ? (
                   <div className="w-full h-full flex items-center justify-center text-xs text-[#94A3B8]">
                     No incidents reported in this period
@@ -1362,13 +1369,13 @@ export default function DashboardPage() {
 
             {/* Top 10 Incident Reporters — names are confidential outside Quality / Admin / Super Admin */}
             {canSeeReporters && (
-            <div className="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-4">
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-3 mb-4">
                 <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                   <Users className="w-4.5 h-4.5 text-[#5C1A22]" />
                   <span>Top 10 Incident Reporters</span>
                 </h3>
-                <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                   All Time
                 </span>
               </div>
@@ -1410,13 +1417,13 @@ export default function DashboardPage() {
             )}
 
             {/* HODs With Most Pending CAPA */}
-            <div className="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-4">
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-3 mb-4">
                 <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                   <UserCog className="w-4.5 h-4.5 text-[#5C1A22]" />
                   <span>HODs With Most Pending CAPA</span>
                 </h3>
-                <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                   Right Now
                 </span>
               </div>
@@ -1455,13 +1462,13 @@ export default function DashboardPage() {
             </div>
 
             {/* Number of Incidents by Location and Type */}
-            <div className="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-between lg:col-span-2">
-              <div className="flex items-center justify-between mb-4">
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-between lg:col-span-2">
+              <div className="flex items-center justify-between gap-3 mb-4">
                 <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                   <Tag className="w-4.5 h-4.5 text-[#5C1A22]" />
                   <span>Number of Incidents by Location and Type</span>
                 </h3>
-                <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                   Top Locations & Categories
                 </span>
               </div>
@@ -1470,13 +1477,13 @@ export default function DashboardPage() {
             </div>
 
             {/* Number of Incidents by Location and Sub-Type */}
-            <div className="bg-white p-6 rounded-2xl border border-[#E2E8F0] shadow-card flex flex-col justify-between lg:col-span-2">
-              <div className="flex items-center justify-between mb-4">
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#E2E8F0] shadow-card min-w-0 flex flex-col justify-between lg:col-span-2">
+              <div className="flex items-center justify-between gap-3 mb-4">
                 <h3 className="font-bold text-[#172033] text-sm flex items-center space-x-2">
                   <Tag className="w-4.5 h-4.5 text-[#5C1A22]" />
                   <span>Number of Incidents by Location and Sub-Type</span>
                 </h3>
-                <span className="text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+                <span className="hidden sm:inline-block shrink-0 whitespace-nowrap text-xs font-medium text-[#64748B] bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                   Top Locations & Subcategories
                 </span>
               </div>

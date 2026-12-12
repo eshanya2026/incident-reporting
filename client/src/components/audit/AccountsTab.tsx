@@ -208,7 +208,7 @@ export default function AccountsTab({ onShowPerson }: { onShowPerson: (u: { _id:
             {hc.hods.length === 0 ? (
               <p className="px-4 py-6 text-sm text-slate-400">No HODs assigned yet. Assign them in Administration → Departments.</p>
             ) : (
-              <table className="w-full text-sm">
+              <table className="stack-on-phone w-full text-sm">
                 <tbody className="divide-y divide-slate-100">
                   {hc.hods.map((h: any) => (
                     <tr key={h.departmentId} className="hover:bg-slate-50/70">
@@ -234,7 +234,7 @@ export default function AccountsTab({ onShowPerson }: { onShowPerson: (u: { _id:
       <div className="bg-white rounded-2xl border border-slate-200 shadow-card overflow-hidden">
         <h3 className="px-4 py-3 text-sm font-bold text-slate-800 border-b border-slate-100">By department</h3>
         <div className="overflow-x-auto max-h-96 overflow-y-auto">
-          <table className="w-full text-sm">
+          <table className="stack-on-phone w-full text-sm">
             <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500 sticky top-0">
               <tr>
                 <th className="text-left px-4 py-2">Department</th>
@@ -320,7 +320,7 @@ export default function AccountsTab({ onShowPerson }: { onShowPerson: (u: { _id:
           <EmptyState message="No one matches." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="stack-on-phone w-full text-sm">
               <thead className="bg-slate-50 text-[11.5px] uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="text-left px-4 py-2.5">Person</th>
