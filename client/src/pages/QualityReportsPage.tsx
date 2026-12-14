@@ -632,225 +632,207 @@ export default function QualityReportsPage() {
 
         <div key={activeTab} className="overflow-x-auto animate-tab-panel-in">
           {activeTab === 'INCIDENTS' ? (
-            /* INCIDENT REGISTER TABLE */
-            <table className="data-table">
+            /* INCIDENT REGISTER TABLE — related fields share a column and text wraps, so it fits without scrolling */
+            <table className="data-table data-table-snug">
               <thead>
-                <tr className="bg-slate-100/75 border-b border-[#E2E8F0] font-bold uppercase text-[11.5px] tracking-wider text-[#475569]">
-                  <th className="py-3 px-3">Inc #</th>
-                  <th className="py-3 px-3">Reported</th>
-                  <th className="py-3 px-3">Occurred In</th>
-                  <th className="py-3 px-3">Responsible Dept</th>
-                  <th className="py-3 px-3">Assigned HOD</th>
-                  <th className="py-3 px-3">Category</th>
-                  <th className="py-3 px-3">Title & Patient</th>
-                  <th className="py-3 px-3">Harm Level</th>
-                  <th className="py-3 px-3">Status</th>
-                  <th className="py-3 px-3 text-center">Turnaround Days</th>
-                  <th className="py-3 px-3 text-center">Rework</th>
-                  <th className="py-3 px-3 text-center print:hidden">Final Report</th>
+                <tr>
+                  <th>Incident</th>
+                  <th>Department &amp; HOD</th>
+                  <th>Category</th>
+                  <th>Title &amp; Patient</th>
+                  <th>Harm &amp; Status</th>
+                  <th className="text-center">Turnaround</th>
+                  <th className="text-center print:hidden">Report</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {loadingIncidents ? (
-                  <TableSkeleton columns={12} />
+                  <TableSkeleton columns={7} />
                 ) : filteredIncidents.length === 0 ? (
                   <tr>
-                    <td colSpan={12} className="!p-0">
+                    <td colSpan={7} className="!p-0">
                       <EmptyState icon={FileText} message="No matching incident records found for the selected filters." />
                     </td>
                   </tr>
                 ) : (
-                  filteredIncidents.map((inc) => (
-                    <tr key={inc._id} className="hover:bg-slate-50/80 transition">
-                      {/* Incident # */}
-                      <td
-                        className="whitespace-nowrap"
-                        style={{ boxShadow: `inset 4px 0 0 ${SEVERITY_COLOR[inc.severity] ?? '#CBD5E1'}` }}
-                      >
-                        <span className="inline-block px-2.5 py-1 rounded-lg bg-[#FAF3EC] border border-[#E9D3BC] font-mono font-bold text-[#5C1A22] text-xs">
-                          {inc.incidentNumber}
-                        </span>
-                      </td>
-
-                      {/* Reported Date */}
-                      <td className="py-3 px-3 text-[#64748B] whitespace-nowrap">
-                        <div>{dayjs(inc.reportedAt).format('DD/MM/YYYY')}</div>
-                        <div className="text-[11.5px] text-[#94A3B8]">{dayjs(inc.reportedAt).format('HH:mm')}</div>
-                      </td>
-
-                      {/* Occurred In Dept */}
-                      <td className="py-3 px-3 text-[#475569] font-medium whitespace-nowrap">
-                        {inc.occurredInDepartment || inc.reportingDepartment || '—'}
-                      </td>
-
-                      {/* Responsible Dept */}
-                      <td className="py-3 px-3 text-[#172033] font-semibold whitespace-nowrap">
-                        {inc.responsibleDepartment || <span className="text-[#94A3B8] italic">Pending assignment</span>}
-                      </td>
-
-                      {/* Assigned HOD */}
-                      <td className="py-3 px-3 text-[#64748B] whitespace-nowrap">
-                        {inc.hod || '—'}
-                      </td>
-
-                      {/* Category */}
-                      <td className="py-3 px-3 text-[#475569]">
-                        <div className="font-medium truncate max-w-[140px]">{inc.category || 'General'}</div>
-                        {inc.subcategory && (
-                          <div className="text-[11.5px] text-[#94A3B8] truncate max-w-[140px]">{inc.subcategory}</div>
-                        )}
-                      </td>
-
-                      {/* Title & UHID */}
-                      <td className="py-3 px-3 text-[#172033] max-w-xs">
-                        <div className="font-semibold truncate">{inc.title}</div>
-                        {inc.patientUhid && (
-                          <div className="text-[11.5px] font-mono text-[#64748B]">UHID: {inc.patientUhid}</div>
-                        )}
-                      </td>
-
-                      {/* Severity */}
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        <SeverityBadge severity={inc.severity} />
-                        {inc.reportedSeverity !== inc.severity && (
-                          <span className="block text-[11px] text-[#94A3B8] mt-0.5">
-                            Initial: L{inc.reportedSeverity}
+                  filteredIncidents.map((inc) => {
+                    const occurredIn = inc.occurredInDepartment || inc.reportingDepartment;
+                    return (
+                      <tr key={inc._id}>
+                        {/* Incident # and reported date */}
+                        <td
+                          className="whitespace-nowrap"
+                          style={{ boxShadow: `inset 4px 0 0 ${SEVERITY_COLOR[inc.severity] ?? '#CBD5E1'}` }}
+                        >
+                          <span className="inline-block px-2 py-0.5 rounded-md bg-[#FAF3EC] border border-[#E9D3BC] font-mono font-bold text-[#5C1A22] text-xs">
+                            {inc.incidentNumber}
                           </span>
-                        )}
-                      </td>
-
-                      {/* Status */}
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        <StatusBadge status={inc.status} />
-                      </td>
-
-                      {/* Turnaround times breakdown */}
-                      <td className="py-3 px-3 text-center whitespace-nowrap">
-                        {inc.status === 'CLOSED' ? (
-                          <div className="inline-flex items-center space-x-1 font-mono text-[12.5px] font-bold text-[#059669]">
-                            <span>{inc.daysToClose ?? '—'}d total</span>
+                          <div className="mt-1.5 text-xs text-[#64748B]">
+                            {dayjs(inc.reportedAt).format('DD/MM/YYYY')}
+                            <span className="text-[#94A3B8]"> · {dayjs(inc.reportedAt).format('HH:mm')}</span>
                           </div>
-                        ) : inc.daysToAssign !== null && inc.daysToAssign !== undefined ? (
-                          <span className="font-mono text-[11.5px] text-[#64748B]">{inc.daysToAssign}d to assign</span>
-                        ) : (
-                          <span className="text-[#94A3B8]">—</span>
-                        )}
-                      </td>
+                        </td>
 
-                      {/* Rework */}
-                      <td className="py-3 px-3 text-center whitespace-nowrap">
-                        {inc.sentBackByQuality > 0 ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11.5px] font-bold bg-[#F3E8FF] text-[#7C3AED]">
-                            {inc.sentBackByQuality} sent back
-                          </span>
-                        ) : (
-                          <span className="text-[11.5px] text-[#94A3B8]">0</span>
-                        )}
-                      </td>
+                        {/* Responsible department, its HOD, and where it happened */}
+                        <td className="min-w-[8rem] xl:min-w-[10rem]">
+                          <div className="font-semibold text-[#172033] leading-snug">
+                            {inc.responsibleDepartment || <span className="font-normal text-[#94A3B8] italic">Pending assignment</span>}
+                          </div>
+                          {inc.hod && <div className="text-xs text-[#64748B] mt-0.5">{inc.hod}</div>}
+                          {occurredIn && occurredIn !== inc.responsibleDepartment && (
+                            <div className="text-[11.5px] text-[#94A3B8] mt-0.5 leading-snug">Occurred in {occurredIn}</div>
+                          )}
+                        </td>
 
-                      {/* Final report (closed only) */}
-                      <td className="py-3 px-3 text-center whitespace-nowrap print:hidden">
-                        {inc.status === 'CLOSED' ? (
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadIncidentReport(inc._id, inc.incidentNumber)}
-                            disabled={downloadingReportId === inc._id}
-                            className="inline-flex items-center gap-1.5 h-8 px-3 text-[12.5px] font-semibold text-[#5C1A22] bg-[#FAF3EC] hover:bg-[#F4E6D7] border border-[#E9D3BC] rounded-lg transition cursor-pointer disabled:opacity-60"
-                            title="Open the final report (PDF) — download it from the viewer"
-                          >
-                            {downloadingReportId === inc._id ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <Download className="w-3.5 h-3.5" />
-                            )}
-                            <span>PDF</span>
-                          </button>
-                        ) : (
-                          <span className="text-[#94A3B8]">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))
+                        {/* Category */}
+                        <td className="min-w-[7rem] xl:min-w-[9rem] max-w-[15rem] text-[#475569]">
+                          <div className="font-medium leading-snug line-clamp-2" title={inc.category || 'General'}>
+                            {inc.category || 'General'}
+                          </div>
+                          {inc.subcategory && (
+                            <div className="text-[11.5px] text-[#94A3B8] leading-snug line-clamp-2 mt-0.5" title={inc.subcategory}>
+                              {inc.subcategory}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Title & UHID */}
+                        <td className="min-w-[10rem] xl:min-w-[14rem] text-[#172033]">
+                          <div className="font-semibold leading-snug line-clamp-2" title={inc.title}>{inc.title}</div>
+                          {inc.patientUhid && (
+                            <div className="text-[11.5px] font-mono text-[#64748B] mt-0.5">UHID: {inc.patientUhid}</div>
+                          )}
+                        </td>
+
+                        {/* Harm level and status */}
+                        <td className="whitespace-nowrap">
+                          <div className="flex flex-col items-start gap-1.5">
+                            <SeverityBadge severity={inc.severity} />
+                            <StatusBadge status={inc.status} />
+                          </div>
+                          {inc.reportedSeverity !== inc.severity && (
+                            <span className="block text-[11px] text-[#94A3B8] mt-1">Initially reported L{inc.reportedSeverity}</span>
+                          )}
+                        </td>
+
+                        {/* Turnaround and rework */}
+                        <td className="text-center whitespace-nowrap">
+                          {inc.status === 'CLOSED' ? (
+                            <>
+                              <div className="font-mono text-sm font-bold text-[#059669]">{inc.daysToClose ?? '—'}d</div>
+                              <div className="text-[11px] text-[#94A3B8]">to close</div>
+                            </>
+                          ) : inc.daysToAssign !== null && inc.daysToAssign !== undefined ? (
+                            <>
+                              <div className="font-mono text-sm font-semibold text-[#475569]">{inc.daysToAssign}d</div>
+                              <div className="text-[11px] text-[#94A3B8]">to assign</div>
+                            </>
+                          ) : (
+                            <span className="text-[#94A3B8]">—</span>
+                          )}
+                          {inc.sentBackByQuality > 0 && (
+                            <span className="inline-flex mt-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#F3E8FF] text-[#7C3AED]">
+                              {inc.sentBackByQuality} sent back
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Final report (closed only) */}
+                        <td className="text-center whitespace-nowrap print:hidden">
+                          {inc.status === 'CLOSED' ? (
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadIncidentReport(inc._id, inc.incidentNumber)}
+                              disabled={downloadingReportId === inc._id}
+                              className="inline-flex items-center gap-1.5 h-8 px-3 text-[12.5px] font-semibold text-[#5C1A22] bg-[#FAF3EC] hover:bg-[#F4E6D7] border border-[#E9D3BC] rounded-lg transition cursor-pointer disabled:opacity-60"
+                              title="Open the final report (PDF) — download it from the viewer"
+                            >
+                              {downloadingReportId === inc._id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Download className="w-3.5 h-3.5" />
+                              )}
+                              <span>PDF</span>
+                            </button>
+                          ) : (
+                            <span className="text-[#94A3B8]">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
           ) : (
             /* CAPA REGISTER TABLE */
-            <table className="data-table">
+            <table className="data-table data-table-snug">
               <thead>
-                <tr className="bg-slate-100/75 border-b border-[#E2E8F0] font-bold uppercase text-[11.5px] tracking-wider text-[#475569]">
-                  <th className="py-3 px-3">CAPA #</th>
-                  <th className="py-3 px-3">Incident</th>
-                  <th className="py-3 px-3">Department</th>
-                  <th className="py-3 px-3">Action Details</th>
-                  <th className="py-3 px-3">Type</th>
-                  <th className="py-3 px-3">Owner</th>
-                  <th className="py-3 px-3">Target Date</th>
-                  <th className="py-3 px-3">Status</th>
-                  <th className="py-3 px-3">Quality Audit</th>
+                <tr>
+                  <th>CAPA</th>
+                  <th>Incident</th>
+                  <th>Action Details</th>
+                  <th>Department &amp; Owner</th>
+                  <th>Target Date</th>
+                  <th>Status</th>
+                  <th>Quality Audit</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {loadingCapas ? (
-                  <TableSkeleton columns={9} />
+                  <TableSkeleton columns={7} />
                 ) : filteredCapas.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="!p-0">
+                    <td colSpan={7} className="!p-0">
                       <EmptyState icon={Layers} message="No matching CAPA records found." />
                     </td>
                   </tr>
                 ) : (
                   filteredCapas.map((capa) => (
-                    <tr key={capa._id} className="hover:bg-slate-50/80 transition">
-                      {/* CAPA # */}
+                    <tr key={capa._id}>
+                      {/* CAPA # and type */}
                       <td
                         className="whitespace-nowrap"
                         style={capa.overdue ? { boxShadow: 'inset 4px 0 0 #DC2626' } : undefined}
                       >
-                        <span className="inline-block px-2.5 py-1 rounded-lg bg-[#FAF3EC] border border-[#E9D3BC] font-mono font-bold text-[#5C1A22] text-xs">
+                        <span className="inline-block px-2 py-0.5 rounded-md bg-[#FAF3EC] border border-[#E9D3BC] font-mono font-bold text-[#5C1A22] text-xs">
                           {capa.capaNumber}
                         </span>
+                        <div className="mt-1.5">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                              capa.type === 'PREVENTIVE' ? 'bg-[#EFF6FF] text-[#2563EB]' : 'bg-[#FDF4FF] text-[#C026D3]'
+                            }`}
+                          >
+                            {capa.type}
+                          </span>
+                        </div>
                       </td>
 
                       {/* Incident */}
-                      <td className="py-3 px-3 text-[#172033] whitespace-nowrap">
-                        <span className="font-mono font-semibold text-[#64748B]">{capa.incidentNumber}</span>
-                        <div className="text-[11.5px] text-[#94A3B8] truncate max-w-[140px]">{capa.incidentTitle}</div>
-                      </td>
-
-                      {/* Department */}
-                      <td className="py-3 px-3 text-[#475569] font-medium whitespace-nowrap">
-                        {capa.department || '—'}
+                      <td className="min-w-[8rem] xl:min-w-[10rem] max-w-[16rem]">
+                        <span className="font-mono text-xs font-semibold text-[#64748B] whitespace-nowrap">{capa.incidentNumber}</span>
+                        <div className="text-xs text-[#475569] leading-snug line-clamp-2 mt-0.5" title={capa.incidentTitle}>
+                          {capa.incidentTitle}
+                        </div>
                       </td>
 
                       {/* Action Details */}
-                      <td className="py-3 px-3 text-[#172033] max-w-sm">
-                        <div className="font-medium leading-relaxed line-clamp-2">{capa.action}</div>
+                      <td className="min-w-[10.5rem] xl:min-w-[16rem] text-[#172033]">
+                        <div className="font-medium leading-snug line-clamp-3" title={capa.action}>{capa.action}</div>
                       </td>
 
-                      {/* Type */}
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[11.5px] font-bold ${
-                            capa.type === 'PREVENTIVE'
-                              ? 'bg-[#EFF6FF] text-[#2563EB]'
-                              : 'bg-[#FDF4FF] text-[#C026D3]'
-                          }`}
-                        >
-                          {capa.type}
-                        </span>
-                      </td>
-
-                      {/* Owner */}
-                      <td className="py-3 px-3 text-[#64748B] whitespace-nowrap">
-                        {capa.owner || '—'}
+                      {/* Department and owner */}
+                      <td className="min-w-[7rem] xl:min-w-[9rem]">
+                        <div className="font-medium text-[#475569] leading-snug">{capa.department || '—'}</div>
+                        {capa.owner && <div className="text-xs text-[#64748B] mt-0.5">{capa.owner}</div>}
                       </td>
 
                       {/* Target Date */}
-                      <td className="py-3 px-3 whitespace-nowrap">
+                      <td className="whitespace-nowrap">
                         <div
                           className={`font-mono text-xs ${
-                            capa.overdue ? 'text-[#DC2626] font-bold flex items-center space-x-1' : 'text-[#475569]'
+                            capa.overdue ? 'text-[#DC2626] font-bold flex items-center gap-1' : 'text-[#475569]'
                           }`}
                         >
                           {capa.overdue && <AlertTriangle className="w-3.5 h-3.5" />}
@@ -860,7 +842,7 @@ export default function QualityReportsPage() {
                       </td>
 
                       {/* Status */}
-                      <td className="py-3 px-3 whitespace-nowrap">
+                      <td className="whitespace-nowrap">
                         <span
                           className={`px-2.5 py-1 rounded-full text-[11.5px] font-bold tracking-wide ${
                             capa.status === 'EFFECTIVE'
@@ -875,16 +857,14 @@ export default function QualityReportsPage() {
                       </td>
 
                       {/* Quality Audit */}
-                      <td className="py-3 px-3 text-[#64748B] whitespace-nowrap">
+                      <td className="text-[#64748B]">
                         {capa.reviewedBy ? (
                           <div>
                             <div className="text-[12.5px] font-semibold text-[#172033]">{capa.reviewedBy}</div>
-                            <div className="text-[11px] text-[#94A3B8]">
-                              {dayjs(capa.reviewedAt).format('DD/MM/YYYY')}
-                            </div>
+                            <div className="text-[11px] text-[#94A3B8]">{dayjs(capa.reviewedAt).format('DD/MM/YYYY')}</div>
                           </div>
                         ) : (
-                          <span className="text-[#94A3B8] italic">Pending audit</span>
+                          <span className="text-[#94A3B8] italic whitespace-nowrap">Pending audit</span>
                         )}
                       </td>
                     </tr>

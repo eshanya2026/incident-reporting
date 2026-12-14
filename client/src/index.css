@@ -248,6 +248,15 @@
   text-align: right;
 }
 
+/* Wide registers (Reports): tighter cells on small laptops so every column fits without sideways scrolling */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .data-table-snug thead th,
+  .data-table-snug tbody td {
+    padding-left: 0.6rem;
+    padding-right: 0.6rem;
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Mobile                                                              */
 /* ------------------------------------------------------------------ */
@@ -386,6 +395,106 @@
   }
   :is(.data-table:not(.data-table-keep), .stack-on-phone) td[data-actions] > .justify-end,
   :is(.data-table:not(.data-table-keep), .stack-on-phone) td[data-actions] > .items-end {
+    justify-content: flex-end;
+    align-items: flex-end;
+  }
+}
+
+/* Wide registers (Reports, class "data-table-snug") are too wide for a tablet as a grid:
+   they use the same cards as phones there, three fields to a row. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .data-table.data-table-snug {
+    display: block;
+    font-size: 0.875rem;
+  }
+  .data-table.data-table-snug thead {
+    display: none;
+  }
+  .data-table.data-table-snug tbody,
+  .data-table.data-table-snug tfoot {
+    display: block;
+  }
+  .data-table.data-table-snug tbody tr,
+  .data-table.data-table-snug tfoot tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.7rem 1rem;
+    padding: 0.875rem 1rem;
+    border-bottom: 1px solid #eee3d2;
+  }
+  .data-table.data-table-snug tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .data-table.data-table-snug tbody td,
+  .data-table.data-table-snug tfoot td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border-bottom: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+    box-shadow: none !important;
+    background: transparent;
+  }
+  .data-table.data-table-snug tbody td[data-label]::before,
+  .data-table.data-table-snug tfoot td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.2rem;
+    color: #94a3b8;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .data-table.data-table-snug tbody td[colspan],
+  .data-table.data-table-snug tbody td[data-actions],
+  .data-table.data-table-snug tbody td:not([data-label]) {
+    grid-column: 1 / -1;
+  }
+  .data-table.data-table-snug tbody td[data-actions] {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding-top: 0.15rem;
+  }
+  .data-table.data-table-snug tbody td[colspan] {
+    text-align: center;
+  }
+  .data-table.data-table-snug tbody td[data-index] {
+    display: none;
+  }
+  .data-table.data-table-snug td[data-actions] > .flex-col {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .data-table.data-table-snug tbody tr:hover > td,
+  .data-table.data-table-snug tbody tr:hover > td:first-child {
+    background-color: transparent;
+    box-shadow: none;
+  }
+  .data-table.data-table-snug tbody tr:active {
+    background-color: #fbf6ee;
+  }
+  /* Width hints meant for desktop columns would push the card wider than the screen */
+  .data-table.data-table-snug [class*='min-w-'] {
+    min-width: 0 !important;
+  }
+  .data-table.data-table-snug [class*='max-w-'] {
+    max-width: 100% !important;
+  }
+  .data-table.data-table-snug .whitespace-nowrap {
+    white-space: normal;
+  }
+  .data-table.data-table-snug td > .justify-end,
+  .data-table.data-table-snug td > .items-end {
+    justify-content: flex-start;
+    align-items: flex-start;
+  }
+  .data-table.data-table-snug td[data-actions] > .justify-end,
+  .data-table.data-table-snug td[data-actions] > .items-end {
     justify-content: flex-end;
     align-items: flex-end;
   }
