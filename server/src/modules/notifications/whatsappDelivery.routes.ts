@@ -5,10 +5,12 @@ import { PERMISSIONS } from '../../common/enums/permissions.js';
 import {
   exportDeliveryMessages,
   getDeliveryMessages,
+  getDeliveryProvider,
   getMessageLinkEvents,
   getDeliverySummary,
   receiveWatiWebhook,
   resendMessage,
+  updateDeliveryProvider,
 } from './whatsappDelivery.controller.js';
 
 /** WATI's delivery webhook: no sign-in, the secret in the URL is checked instead. */
@@ -19,6 +21,8 @@ whatsappWebhookRouter.post('/webhook/:secret', receiveWatiWebhook);
 const router = Router();
 router.use(authenticate, requirePermission(PERMISSIONS.ADMIN_ACCESS_CONTROL));
 router.get('/summary', getDeliverySummary);
+router.get('/provider', getDeliveryProvider);
+router.put('/provider', updateDeliveryProvider);
 router.get('/messages', getDeliveryMessages);
 router.get('/messages/export', exportDeliveryMessages);
 router.post('/messages/:id/resend', resendMessage);

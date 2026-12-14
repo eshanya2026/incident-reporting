@@ -51,6 +51,11 @@ const envSchema = z.object({
     .optional()
     .default('')
     .refine((v) => !v || v.length >= 16, 'WATI_WEBHOOK_SECRET must be at least 16 characters'),
+  // WAHA (WhatsApp HTTP API) — the backup sender used when WATI fails. Set from the
+  // WhatsApp Delivery screen's "Delivery provider". The key stays on the server only.
+  WAHA_API_ENDPOINT: z.string().optional().default('http://179.67.196.81:2007'),
+  WAHA_API_KEY: z.string().optional().default(''),
+  WAHA_SESSION: z.string().optional().default('tenant_aph'),
   // AI for the AI Insights page's written analysis: Google Gemini directly, or any model through
   // OpenRouter (https://openrouter.ai). Only the chosen provider's key is needed; without it the
   // page still shows every computed figure, just no AI narrative. Models are configurable so they

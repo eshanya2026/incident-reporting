@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { WhatsappMessage, WhatsappStatus, STATUS_RANK, WHATSAPP_STATUSES } from './whatsappMessage.model.js';
 import { sendWhatsappTemplateChecked, whatsappEnabled } from './whatsapp.js';
+import { getWhatsappProvider, PROVIDER_MODES, setWhatsappProvider } from './whatsappProvider.js';
+import { wahaConfigured } from './whatsappWaha.js';
 import { codeInUrl, createShortLink, deviceLabel } from '../links/shortLink.service.js';
 import { ShortLink, LinkEvent } from '../links/shortLink.model.js';
 import { User } from '../users/user.model.js';
@@ -231,6 +233,7 @@ const countBy = (field: string) => [
 export const getDeliverySummary = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { match, from, to } = buildMatch(req);
+    const provider = await getWhatsappProvider().catch(() => ({ mode: 'wati' as const, changedAt: null }));
     const [totals, daily, byType, byRole, byDept, reasons, avgTimes, state] = await Promise.all([
       WhatsappMessage.aggregate([{ $match: match }, ...countBy('all')]),
       // Per day in IST
@@ -303,8 +306,35 @@ export const getDeliverySummary = async (req: Request, res: Response, next: Next
         webhookUrl: env.WATI_WEBHOOK_SECRET ? `${env.APP_URL.replace(/\/+$/, '')}/api/v1/whatsapp/webhook/${env.WATI_WEBHOOK_SECRET}` : null,
         lastWebhookAt: (state as any)?.lastAt ?? null,
         webhookEvents: (state as any)?.count ?? 0,
+        wahaConfigured: wahaConfigured(),
+        provider,
       },
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ---------- Delivery provider ----------
+
+const providerSchema = z.object({ mode: z.enum(PROVIDER_MODES) });
+
+/** GET /whatsapp-delivery/provider — which service sends new messages. */
+export const getDeliveryProvider = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    sendSuccess(res, { ...(await getWhatsappProvider()), wahaConfigured: wahaConfigured() });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** PUT /whatsapp-delivery/provider — switch between WATI, WATI + WAHA retry and WAHA only. */
+export const updateDeliveryProvider = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { mode } = providerSchema.parse(req.body ?? {});
+    const saved = await setWhatsappProvider(mode);
+    await logActivity('WHATSAPP_PROVIDER_CHANGED', `WhatsApp delivery provider set to ${mode}`, { req, meta: { mode } });
+    sendSuccess(res, { ...saved, wahaConfigured: wahaConfigured() }, 'Delivery provider saved');
   } catch (error) {
     next(error);
   }
@@ -328,6 +358,7 @@ const shapeMessage = (m: any) => ({
   failureReason: m.failureReason,
   failureHint: m.failedCode ? FAILURE_HINTS[String(m.failedCode)] : undefined,
   triggeredBy: m.triggeredBy ? { _id: String(m.triggeredBy._id), name: m.triggeredBy.name } : null,
+  provider: m.provider ?? 'wati',
   preview: m.preview,
   history: m.history,
   canResend: ['FAILED'].includes(m.status) && m.kind === 'template' && (m.params || []).length > 0,

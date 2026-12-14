@@ -6,6 +6,8 @@ import { currentContext } from '../../common/context/requestContext.js';
 import { WhatsappMessage } from './whatsappMessage.model.js';
 import { User } from '../users/user.model.js';
 import { attachLinkToMessage } from '../links/shortLink.service.js';
+import { getWhatsappProvider } from './whatsappProvider.js';
+import { sendWahaText, wahaConfigured } from './whatsappWaha.js';
 
 // Optional WhatsApp delivery via WATI (https://wati.io), a WhatsApp Business API provider.
 // Off unless WHATSAPP_NOTIFICATIONS=true and WATI_API_ENDPOINT / WATI_ACCESS_TOKEN are set.
@@ -14,7 +16,7 @@ import { attachLinkToMessage } from '../links/shortLink.service.js';
 // delivered / read / failed through WATI's webhook (whatsappWebhook.controller.ts).
 
 export const whatsappEnabled = (): boolean =>
-  env.WHATSAPP_NOTIFICATIONS && Boolean(env.WATI_API_ENDPOINT) && Boolean(env.WATI_ACCESS_TOKEN);
+  env.WHATSAPP_NOTIFICATIONS && (Boolean(env.WATI_API_ENDPOINT && env.WATI_ACCESS_TOKEN) || wahaConfigured());
 
 /** WATI expects digits only, with country code and no leading "+" or spaces; a 10-digit Indian mobile gets 91. */
 export const toWhatsappId = (rawNumber: string): string => {
@@ -155,6 +157,30 @@ const post = async (path: string, payload: Record<string, unknown>): Promise<Sen
   }
 };
 
+/**
+ * The approved WATI template's message, word for word (docs/whatsapp-template.md):
+ * header, Hello {{1}}, {{2}} content, the link line, {{3}}, and the closing text.
+ * WAHA cannot send a template, so this is the text it sends instead.
+ */
+export const templateText = (params: string[]): string => {
+  const [name, content, link] = params;
+  return [
+    'Incident Reporting Alert',
+    '',
+    `Hello ${name || ''},`,
+    '',
+    content || '',
+    '',
+    'Please open the link below to view the full incident details and take any necessary action.',
+    '',
+    link || '',
+    '',
+    'Thank you for helping us maintain patient safety.',
+    '',
+    'Adhiparasakthi Hospitals',
+  ].join('\n');
+};
+
 /** Sends through WATI and records the message for the delivery dashboard and the audit log. */
 const sendAndRecord = async (
   to: string,
@@ -189,15 +215,46 @@ const sendAndRecord = async (
 
   if (record && meta.linkCode) await attachLinkToMessage(meta.linkCode, String(record._id));
 
-  const result = await post(path, payload);
+  // Delivery provider (WhatsApp Delivery screen): WATI, WATI + WAHA retry, or WAHA only.
+  const provider = await getWhatsappProvider().catch(() => ({ mode: 'wati' as const }));
+  const text = kind === 'template' ? templateText(info.params) : String(info.params[0] || info.preview || '');
+  const viaWaha = async (): Promise<SendResult> => {
+    if (!wahaConfigured()) return { ok: false, error: 'WAHA is not set up (WAHA_API_KEY)' };
+    try {
+      await sendWahaText(to, text);
+      return { ok: true, note: 'Sent via WAHA' };
+    } catch (error) {
+      return { ok: false, error: (error as Error)?.message || 'WAHA send failed' };
+    }
+  };
+
+  let result: SendResult & { body?: any };
+  let usedProvider: 'wati' | 'waha' = 'wati';
+  if (provider.mode === 'waha') {
+    result = await viaWaha();
+    usedProvider = 'waha';
+  } else {
+    result = await post(path, payload);
+    // WATI failed: send the same words through WAHA. Only the message being
+    // sent now is affected — an earlier failed message is never re-sent here.
+    if (!result.ok && provider.mode === 'wati_waha') {
+      const waha = await viaWaha();
+      if (waha.ok) {
+        result = { ok: true, note: `WATI failed (${result.error}) — sent via WAHA` };
+        usedProvider = 'waha';
+      } else {
+        result = { ok: false, error: `WATI: ${result.error} · WAHA: ${waha.error}` };
+      }
+    }
+  }
 
   if (record) {
     const at = new Date();
     await WhatsappMessage.updateOne(
       { _id: record._id, status: 'PENDING' }, // a webhook may already have moved it on
       result.ok
-        ? { $set: { status: 'SENT', sentAt: at }, $push: { history: { status: 'SENT', at, detail: result.note } } }
-        : { $set: { status: 'FAILED', failedAt: at, failureReason: result.error }, $push: { history: { status: 'FAILED', at, detail: result.error } } }
+        ? { $set: { status: 'SENT', sentAt: at, provider: usedProvider }, $push: { history: { status: 'SENT', at, detail: result.note } } }
+        : { $set: { status: 'FAILED', failedAt: at, failureReason: result.error, provider: usedProvider }, $push: { history: { status: 'FAILED', at, detail: result.error } } }
     ).catch(() => undefined);
     // Always keep WATI's ids, even if a webhook already moved the message on, so later events match
     const providerIds = providerIdsOf(result.body);

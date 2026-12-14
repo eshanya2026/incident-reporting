@@ -87,6 +87,13 @@ const STATUS_META: Record<string, { label: string; cls: string }> = {
 };
 const STATUS_FILTERS = ['FAILED', 'SKIPPED', 'SENT', 'DELIVERED', 'READ', 'REPLIED'];
 
+// Which WhatsApp service sends each message (server: whatsappProvider.ts).
+const PROVIDER_OPTIONS = [
+  { value: 'wati', title: 'WATI only', desc: 'A failed message stays failed.' },
+  { value: 'wati_waha', title: 'WATI + WAHA retry', desc: 'WATI first. If WATI fails, the same message is sent again through WAHA.' },
+  { value: 'waha', title: 'WAHA only', desc: 'Send through WAHA only. WATI is not called.' },
+] as const;
+
 type Preset = 'today' | '7d' | '30d' | '90d' | 'custom';
 const PRESETS: Array<{ key: Preset; label: string }> = [
   { key: 'today', label: 'Today' },
@@ -293,6 +300,21 @@ export default function WhatsappDeliveryPage() {
     }
   };
 
+  const provider = s?.setup?.provider;
+  const [savingMode, setSavingMode] = useState('');
+  const saveProvider = async (mode: string) => {
+    setSavingMode(mode);
+    try {
+      await api.put('/whatsapp-delivery/provider', { mode });
+      toast.success('Delivery provider saved');
+      void queryClient.invalidateQueries({ queryKey: ['wa-summary'] });
+    } catch (err: any) {
+      toast.error(errorMessage(err, 'Could not save the delivery provider'));
+    } finally {
+      setSavingMode('');
+    }
+  };
+
   const resend = async (m: any) => {
     try {
       const res: any = await api.post(`/whatsapp-delivery/messages/${m.resendId || m._id}/resend`);
@@ -320,6 +342,44 @@ export default function WhatsappDeliveryPage() {
           <Download className="w-4 h-4" /> Export CSV
         </button>
       </PageHeader>
+
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-card p-4 space-y-3">
+        <div>
+          <p className="text-sm font-bold text-slate-900">Delivery provider</p>
+          <p className="text-xs text-slate-500 mt-0.5">Which service sends each new message. WAHA sends the same template text, one message per minute.</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2" role="radiogroup" aria-label="Delivery provider">
+          {PROVIDER_OPTIONS.map((o) => {
+            const selected = (provider?.mode || 'wati') === o.value;
+            return (
+              <button
+                key={o.value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                disabled={Boolean(savingMode)}
+                onClick={() => !selected && saveProvider(o.value)}
+                className={`text-left p-3 rounded-xl border transition cursor-pointer disabled:opacity-60 ${
+                  selected ? 'border-[#5C1A22] bg-[#5C1A22]/5 ring-1 ring-[#5C1A22]/30' : 'border-slate-200 bg-white hover:bg-slate-50'
+                }`}
+              >
+                <span className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                  <span className={`inline-block w-3.5 h-3.5 rounded-full border-2 ${selected ? 'border-[#5C1A22] bg-[#5C1A22]' : 'border-slate-300 bg-white'}`} />
+                  {o.title}
+                  {savingMode === o.value && <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />}
+                </span>
+                <span className="block text-xs text-slate-500 mt-1 leading-snug">{o.desc}</span>
+              </button>
+            );
+          })}
+        </div>
+        {provider?.mode && provider.mode !== 'wati' && setup && !setup.wahaConfigured && (
+          <p className="text-xs text-amber-900 bg-amber-50 border border-amber-300 rounded-lg p-2.5">
+            WAHA is not set up on this server (WAHA_API_KEY is empty), so messages will still only go through WATI.
+          </p>
+        )}
+        <p className="text-xs text-slate-500">The choice applies to new messages only. Messages that failed earlier are not sent again.</p>
+      </div>
 
       {setup && !setup.sendingEnabled && (
         <div className="flex gap-2 p-3.5 rounded-xl border border-amber-300 bg-amber-50 text-sm text-amber-900">

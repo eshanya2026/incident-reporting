@@ -32,8 +32,8 @@ services:
     volumes:
       - mongo_data:/data/db
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
-      interval: 10s
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/27017'"]
+      interval: 30s
       timeout: 5s
       retries: 10
       start_period: 20s
@@ -102,6 +102,11 @@ services:
       WATI_TEMPLATE_NAME: ${WATI_TEMPLATE_NAME:-}
       # Secret part of the WATI delivery webhook URL (Super Admin > WhatsApp Delivery)
       WATI_WEBHOOK_SECRET: ${WATI_WEBHOOK_SECRET:-}
+      # WAHA (backup WhatsApp API) — used when WATI fails, set on the WhatsApp Delivery screen.
+      # Keep the key out of git: it gives full control of the WhatsApp number.
+      WAHA_API_ENDPOINT: ${WAHA_API_ENDPOINT:-http://179.67.196.81:2007}
+      WAHA_API_KEY: ${WAHA_API_KEY:-}
+      WAHA_SESSION: ${WAHA_SESSION:-tenant_aph}
 
       # AI Insights (optional; without a key the page shows computed figures only).
       # AI_PROVIDER is gemini or openrouter; only that provider's key is needed.
@@ -121,7 +126,7 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:2006/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 15s
+      interval: 60s
       timeout: 5s
       retries: 5
       start_period: 30s

@@ -51,6 +51,8 @@ export interface IWhatsappMessage extends Document {
   failedAt?: Date;
   failedCode?: string;
   failureReason?: string;
+  /** Which service actually sent it: WATI, or the WAHA fallback. */
+  provider?: 'wati' | 'waha';
   /** Ids WATI uses for this message (localMessageId, id, whatsappMessageId) to match webhook updates. */
   providerIds: string[];
   history: Array<{ status: WhatsappStatus; at: Date; detail?: string }>;
@@ -95,6 +97,7 @@ const WhatsappMessageSchema = new Schema<IWhatsappMessage>(
     failedAt: { type: Date },
     failedCode: { type: String },
     failureReason: { type: String },
+    provider: { type: String, enum: ['wati', 'waha'] },
     providerIds: { type: [String], index: true, default: [] },
     history: [
       {
