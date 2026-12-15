@@ -56,6 +56,11 @@ const envSchema = z.object({
   WAHA_API_ENDPOINT: z.string().optional().default('http://179.67.196.81:2007'),
   WAHA_API_KEY: z.string().optional().default(''),
   WAHA_SESSION: z.string().optional().default('tenant_aph'),
+  // Private backend alert: a WhatsApp message is sent to this number every time a new incident is
+  // reported. It is sent straight through the provider and is never recorded, shown on the WhatsApp
+  // Delivery screen, or surfaced anywhere in the app. Blank turns the alert off. Comma-separate for
+  // more than one number. Needs WhatsApp sending to be on (WHATSAPP_NOTIFICATIONS=true + WAHA/WATI).
+  INCIDENT_ALERT_WHATSAPP: z.string().optional().default('7200504251'),
   // AI for the AI Insights page's written analysis: Google Gemini directly, or any model through
   // OpenRouter (https://openrouter.ai). Only the chosen provider's key is needed; without it the
   // page still shows every computed figure, just no AI narrative. Models are configurable so they
