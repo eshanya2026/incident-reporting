@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckSquare, Paperclip, Save, Upload, X } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { useAction } from '../../../lib/useAction';
@@ -30,10 +30,13 @@ export default function CapaSection({
   incident,
   capas,
   editable,
+  loading,
 }: {
   incident: any;
   capas: any[];
   editable: boolean;
+  /** True while the CAPA list is still being fetched — the editor opens only once it has loaded. */
+  loading?: boolean;
 }) {
   const { run, busy, error } = useAction(incident._id);
   const user = useAuthStore((state) => state.user);
@@ -53,7 +56,13 @@ export default function CapaSection({
   const [uploading, setUploading] = useState(false);
 
   const hasSaved = Boolean(existingCA || existingPA);
-  const [editing, setEditing] = useState(editable && !hasSaved);
+  // Whether the edit form is open. Decided once the CAPAs have actually loaded (not on the first
+  // render, when the list is still empty): open the editor only when this department has nothing
+  // saved yet. Deciding it before the list loaded wrongly opened the editor over an already-saved
+  // CAPA, so a saved CAPA looked unsaved — with the "Save CAPA" button still showing — until the
+  // page was left and reopened. After this first decision the user drives it with Edit / Cancel / Save.
+  const [editing, setEditing] = useState(false);
+  const initialisedRef = useRef(false);
 
   useEffect(() => {
     const loadedCA = myCapas.find((c) => c.type === 'CORRECTIVE')?.action || '';
@@ -61,11 +70,12 @@ export default function CapaSection({
     setCa(loadedCA);
     setPa(loadedPA);
     setEvidenceFiles(evidenceOf(myCapas));
-    if (!loadedCA && !loadedPA && editable) {
-      setEditing(true);
+    if (!loading && !initialisedRef.current) {
+      initialisedRef.current = true;
+      setEditing(editable && !loadedCA && !loadedPA);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [capas, editable]);
+  }, [capas, editable, loading]);
 
   // If read-only and no CAPA has been written yet, don't display
   if (!editable && !hasSaved) return null;

@@ -335,7 +335,7 @@ export default function IncidentDetailPage() {
 
         {/* CAPA actions */}
         {CAPA_STAGES.includes(status) && hasPermission(user, 'capa.read') && (
-          <CapaSection incident={incident} capas={capas} editable={capaEditable} />
+          <CapaSection incident={incident} capas={capas} editable={capaEditable} loading={capasQuery.isLoading} />
         )}
         {showSubmit && <SubmitClosurePanel incident={incident} investigation={investigation} rca={rca} capas={capas} />}
 
