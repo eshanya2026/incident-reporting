@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { WhatsappMessage, WhatsappStatus, STATUS_RANK, WHATSAPP_STATUSES } from './whatsappMessage.model.js';
 import { sendWhatsappTemplateChecked, toWhatsappId, whatsappEnabled } from './whatsapp.js';
+import { composeTemplateForResend } from './workflowNotifications.js';
+import { templateDefinition } from './whatsappTemplates.js';
 import { getWhatsappProvider, PROVIDER_MODES, setWhatsappProvider } from './whatsappProvider.js';
 import { wahaConfigured } from './whatsappWaha.js';
 import { codeInUrl, createShortLink, deviceLabel } from '../links/shortLink.service.js';
@@ -362,8 +364,11 @@ const shapeMessage = (m: any) => ({
   preview: m.preview,
   history: m.history,
   // Any composed template message can be sent again (to the same or a one-off number). A SKIPPED
-  // message was never built (no params), so there is nothing to resend.
-  canResend: m.kind === 'template' && (m.params || []).length > 0 && Boolean(m.templateName),
+  // row can be too: new ones carry the built message, and older ones are rebuilt from the template
+  // and incident at resend time (as long as the notification is a known template).
+  canResend:
+    (m.kind === 'template' && (m.params || []).length > 0 && Boolean(m.templateName)) ||
+    (m.status === 'SKIPPED' && Boolean(m.incidentId) && Boolean(templateDefinition(m.notificationKey))),
   resendOf: m.resendOf ? String(m.resendOf) : null,
   link: m.linkCode
     ? {
@@ -502,9 +507,18 @@ export const resendMessage = async (req: Request, res: Response, next: NextFunct
     const { number: overrideRaw } = resendSchema.parse(req.body ?? {});
     const msg = await WhatsappMessage.findById(oid(req.params.id as string));
     if (!msg) throw AppError.notFound('Message not found');
-    if (msg.kind !== 'template' || !msg.params.length || !msg.templateName) {
-      throw AppError.badRequest('This message has no template content to send again');
+    if (msg.kind !== 'template') throw AppError.badRequest('This message has no template content to send again');
+    // New messages carry their composed content; an older "Not sent" row is rebuilt from its template
+    // and incident so it can still be resent.
+    let templateName = msg.templateName;
+    let params = msg.params.length ? [...msg.params] : [];
+    if (!params.length || !templateName) {
+      const rebuilt = await composeTemplateForResend(msg);
+      if (!rebuilt) throw AppError.badRequest('This message can no longer be rebuilt to send again.');
+      templateName = rebuilt.templateName;
+      params = rebuilt.params;
     }
+    if (!templateName) throw AppError.badRequest('This message has no template content to send again');
     if (!whatsappEnabled()) throw AppError.badRequest('WhatsApp sending is switched off on this server');
     const user = msg.recipientUserId ? await User.findById(msg.recipientUserId).select('whatsappNumber status name') : null;
     // A typed one-off number wins; otherwise fall back to the profile number, then the original.
@@ -520,7 +534,6 @@ export const resendMessage = async (req: Request, res: Response, next: NextFunct
     }
     if (!number) throw AppError.badRequest('This person has no WhatsApp number — enter one to send to.');
     // A fresh tracked link for the resend (to the same page), so its taps are counted on it
-    const params = [...msg.params];
     let linkCode: string | undefined;
     const oldCode = codeInUrl(params[2]);
     const oldLink = oldCode ? await ShortLink.findOne({ code: oldCode }).select('target') : null;
@@ -530,7 +543,7 @@ export const resendMessage = async (req: Request, res: Response, next: NextFunct
       params[2] = short.url;
       linkCode = short.code;
     }
-    const result = await sendWhatsappTemplateChecked(number, msg.templateName, params, {
+    const result = await sendWhatsappTemplateChecked(number, templateName, params, {
       linkCode,
       recipientUserId: msg.recipientUserId,
       recipientName: msg.recipientName,

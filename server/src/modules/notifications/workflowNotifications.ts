@@ -1,11 +1,11 @@
 import mongoose from 'mongoose';
-import { IIncident, SEVERITY_LABELS } from '../incidents/incident.model.js';
+import { Incident, IIncident, SEVERITY_LABELS } from '../incidents/incident.model.js';
 import type { WorkflowAction } from '../incidents/incidentWorkflow.rules.js';
 import type { JwtPayload } from '../auth/auth.utils.js';
 import { notifyUsers, qualityUserIds, rcaHeadUserIds } from './notification.service.js';
 import { recordSkippedWhatsapp, sendWhatsapp, sendWhatsappTemplate, SendMeta, whatsappEnabled } from './whatsapp.js';
 import { createShortLink } from '../links/shortLink.service.js';
-import { renderMessage, sessionMessageText, singleLine, TemplateValues, WhatsappTemplateKey } from './whatsappTemplates.js';
+import { renderMessage, sessionMessageText, singleLine, templateDefinition, TemplateValues, WhatsappTemplateKey } from './whatsappTemplates.js';
 import { loadTemplate } from './whatsappTemplate.service.js';
 import { User } from '../users/user.model.js';
 import { Department } from '../departments/department.model.js';
@@ -191,6 +191,36 @@ const incidentValues = (incident: IIncident): TemplateValues => ({
   incidentTitle: incident.title,
   severity: SEVERITY_LABELS[incident.severity] ?? `Severity ${incident.severity}`,
 });
+
+/**
+ * Rebuilds the template message for a recorded message that has no stored content — an older "Not
+ * sent" row saved before we began keeping the composed text. Lets the delivery dashboard resend it to
+ * a one-off number. Returns null when it can't be rebuilt (no template configured, unknown
+ * notification, template switched off, or the incident is gone). Only incident details and the
+ * recipient's department are recovered; free text that was never saved (remarks, question, meeting
+ * details) renders blank — new rows keep the full text, so this is a best effort for old rows only.
+ */
+export const composeTemplateForResend = async (msg: {
+  notificationKey?: string;
+  incidentId?: mongoose.Types.ObjectId;
+  recipientName?: string;
+  recipientDepartment?: string;
+}): Promise<{ templateName: string; params: string[]; preview: string } | null> => {
+  if (!env.WATI_TEMPLATE_NAME || !msg.incidentId) return null;
+  const key = msg.notificationKey as WhatsappTemplateKey;
+  if (!templateDefinition(key)) return null;
+  const template = await loadTemplate(key);
+  if (!template.enabled) return null;
+  const incident = await Incident.findById(msg.incidentId);
+  if (!incident) return null;
+  const leadDept = incident.departmentId ? await Department.findById(incident.departmentId).select('name') : null;
+  const rendered = renderMessage(template, {
+    ...incidentValues(incident),
+    leadDepartment: leadDept?.name,
+    department: msg.recipientDepartment,
+  });
+  return { templateName: env.WATI_TEMPLATE_NAME, params: [singleLine(msg.recipientName || ''), rendered.content, ''], preview: rendered.content };
+};
 
 interface WhatsappRecipient {
   userId: mongoose.Types.ObjectId | string;
