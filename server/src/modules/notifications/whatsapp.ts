@@ -63,15 +63,26 @@ const recipientSnapshot = async (meta: SendMeta) => {
   };
 };
 
-/** Records a notification that could not be sent at all (e.g. no WhatsApp number on the profile). */
-export const recordSkippedWhatsapp = async (meta: SendMeta, reason: string): Promise<void> => {
+/**
+ * Records a notification that could not be sent at all (e.g. no WhatsApp number on the profile).
+ * `composed` keeps the message that would have been sent (template + params + preview) so it can be
+ * sent again to a one-off number from the delivery dashboard, even though it was never sent the first
+ * time. Without it (e.g. no template configured), the row is recorded but cannot be resent.
+ */
+export const recordSkippedWhatsapp = async (
+  meta: SendMeta,
+  reason: string,
+  composed?: { templateName?: string; params?: string[]; preview?: string }
+): Promise<void> => {
   try {
     const now = new Date();
     await WhatsappMessage.create({
       ...(await recipientSnapshot(meta)),
       notificationKey: meta.notificationKey || 'OTHER',
       kind: 'template',
-      params: [],
+      templateName: composed?.templateName,
+      params: composed?.params ?? [],
+      preview: composed?.preview,
       incidentId: oid(meta.incidentId),
       incidentNumber: meta.incidentNumber,
       triggeredBy: oid(currentContext().userId),

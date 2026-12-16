@@ -223,11 +223,16 @@ const sendTemplated = async (
       incidentId: incident._id as mongoose.Types.ObjectId,
       incidentNumber: incident.incidentNumber,
     };
+    const rendered = renderMessage(template, { ...incidentValues(incident), ...values, ...r.values });
     if (!r.whatsappNumber) {
-      await recordSkippedWhatsapp(meta, 'No WhatsApp number on their profile');
+      // No number to send to now, but keep the composed message (name + content block; the link is
+      // rebuilt at resend) so it can be sent to a one-off number from the delivery dashboard.
+      const composed = env.WATI_TEMPLATE_NAME
+        ? { templateName: env.WATI_TEMPLATE_NAME, params: [singleLine(r.name), rendered.content, ''], preview: rendered.content }
+        : undefined;
+      await recordSkippedWhatsapp(meta, 'No WhatsApp number on their profile', composed);
       continue;
     }
-    const rendered = renderMessage(template, { ...incidentValues(incident), ...values, ...r.values });
     // Each recipient gets their own tracked short link to the incident (the text is unchanged)
     const short = await createShortLink({ target: `/incidents/${incident._id}`, recipientUserId: r.userId, incidentId: incident._id as mongoose.Types.ObjectId });
     const link = short.url;

@@ -808,7 +808,10 @@ export default function WhatsappDeliveryPage() {
                 className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-[#7A2430] focus:ring-1 focus:ring-[#7A2430]"
               />
               <p className="text-xs text-slate-500 mt-1.5">
-                Pre-filled with the recipient's number. You can send to a different number just this once — it <span className="font-semibold">won't change their saved profile</span>.
+                {resendTarget.to
+                  ? "Pre-filled with the recipient's number. You can send to a different number just this once — "
+                  : 'This person has no saved WhatsApp number. Enter one to send to just this once — '}
+                <span className="font-semibold">it won't change their saved profile</span>.
               </p>
             </div>
 
