@@ -69,11 +69,26 @@ const MESSAGES: Partial<Record<NotificationEvent, Message[]>> = {
  */
 const hodOf = (incident: IIncident): mongoose.Types.ObjectId | undefined => incident.assignedHod as any;
 
+/** The HOD(s) to notify for an HOD-targeted event: the returned department's HOD for a per-department
+ * return, otherwise the incident's lead/assigned HOD. */
+const hodRecipientIds = async (
+  incident: IIncident,
+  event: NotificationEvent,
+  departmentId?: string
+): Promise<Array<mongoose.Types.ObjectId>> => {
+  if (event === 'REVIEW_RETURN' && departmentId) {
+    const dept = await Department.findById(departmentId).select('hodUserId');
+    return [dept?.hodUserId].filter(Boolean) as mongoose.Types.ObjectId[];
+  }
+  return [hodOf(incident)].filter(Boolean) as mongoose.Types.ObjectId[];
+};
+
 export const notifyWorkflowEvent = async (
   event: NotificationEvent,
   incident: IIncident,
   actor: JwtPayload,
-  text?: string
+  text?: string,
+  opts?: { departmentId?: string }
 ): Promise<void> => {
   const messages = MESSAGES[event];
   if (!messages) return;
@@ -89,7 +104,7 @@ export const notifyWorkflowEvent = async (
             : await rcaHeadUserIds()
           : m.to === 'REPORTER'
           ? [incident.reportedBy]
-          : [hodOf(incident)].filter(Boolean);
+          : await hodRecipientIds(incident, event, opts?.departmentId);
 
       await notifyUsers({
         userIds: userIds as mongoose.Types.ObjectId[],
@@ -141,6 +156,10 @@ export const notifyWorkflowEvent = async (
 
       if (m.to === 'REPORTER' && event === 'REQUEST_INFO') {
         await notifyReporterByWhatsapp(incident, text);
+      }
+
+      if (m.to === 'HOD' && event === 'REVIEW_RETURN') {
+        await notifyCapaReturnedByWhatsapp(incident, opts?.departmentId, text);
       }
     }
 
@@ -229,6 +248,22 @@ const notifyHodByWhatsapp = async (incident: IIncident, text?: string): Promise<
   const dept = incident.departmentId ? await Department.findById(incident.departmentId).select('name') : null;
   await sendTemplated('HOD_ASSIGNED', incident, [{ userId: hod._id, whatsappNumber: hod.whatsappNumber, name: hod.name }], {
     department: dept?.name,
+    remarks: text?.trim(),
+  });
+};
+
+/** WhatsApps the HOD of the department whose CAPA Quality sent back, so they rework it promptly. */
+const notifyCapaReturnedByWhatsapp = async (incident: IIncident, departmentId?: string, text?: string): Promise<void> => {
+  if (!whatsappEnabled() || !departmentId) return;
+
+  const dept = await Department.findById(departmentId).select('name hodUserId');
+  if (!dept?.hodUserId) return;
+
+  const hod = await User.findById(dept.hodUserId).select('name whatsappNumber status');
+  if (hod?.status !== 'ACTIVE') return;
+
+  await sendTemplated('CAPA_RETURNED', incident, [{ userId: hod._id, whatsappNumber: hod.whatsappNumber, name: hod.name }], {
+    department: dept.name,
     remarks: text?.trim(),
   });
 };

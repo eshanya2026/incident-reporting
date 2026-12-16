@@ -431,7 +431,7 @@ export class IncidentWorkflowService {
     });
 
     // Tell the next person there is work (never blocks or undoes the action)
-    await notifyWorkflowEvent(action, incident, user, text);
+    await notifyWorkflowEvent(action, incident, user, text, { departmentId: input.departmentIds?.[0] });
 
     return incident;
   }

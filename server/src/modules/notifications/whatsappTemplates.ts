@@ -8,7 +8,7 @@
 // This file is pure: definitions, defaults, validation and rendering. Loading the saved wording
 // lives in whatsappTemplate.service.ts.
 
-export type WhatsappTemplateKey = 'HOD_ASSIGNED' | 'REPORTER_INFO_REQUEST' | 'INVOLVED_DEPARTMENT' | 'INTIMATED' | 'RCA_MEETING_SCHEDULED' | 'INCIDENT_CLOSED';
+export type WhatsappTemplateKey = 'HOD_ASSIGNED' | 'REPORTER_INFO_REQUEST' | 'INVOLVED_DEPARTMENT' | 'INTIMATED' | 'CAPA_RETURNED' | 'RCA_MEETING_SCHEDULED' | 'INCIDENT_CLOSED';
 
 export interface TemplateVariable {
   key: string;
@@ -98,6 +98,23 @@ export const WHATSAPP_TEMPLATES: TemplateDefinition[] = [
       title: 'Intimated on Safety Report',
       message: "You have been intimated (CC'd) on a safety report.",
       details: ['Incident: {incident}', 'Lead department: {leadDepartment}'],
+    },
+  },
+  {
+    key: 'CAPA_RETURNED',
+    name: 'CAPA sent back to the HOD',
+    sentTo: 'HOD of the department whose CAPA was returned',
+    sentWhen: 'Quality sends a department’s CAPA back for rework during review',
+    sampleRecipient: 'Dr. Ramesh',
+    variables: [
+      ...INCIDENT_VARS,
+      { key: 'department', label: 'Their department', sample: 'Nursing Services' },
+      { key: 'remarks', label: "Quality's remarks", sample: 'Please add a preventive action for the labelling step.' },
+    ],
+    defaults: {
+      title: 'CAPA Returned for Rework',
+      message: 'Quality has reviewed your department’s CAPA and sent it back for changes. Please update it and submit again.',
+      details: ['Incident: {incident}', 'Department: {department}', "Quality's remarks: {remarks}"],
     },
   },
   {

@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { api } from './api';
+import { useAuthStore } from '../store/useAuthStore';
+import { hasPermission } from './rbac';
 
 // Activity for the Super Admin audit log: which screens are opened, and how long the app is used
 // actively (mouse / keyboard), left idle (5+ minutes without input) or hidden in a background tab.
@@ -76,6 +78,37 @@ const SCREENS: Array<[RegExp, string]> = [
 ];
 const screenName = (path: string) => SCREENS.find(([re]) => re.test(path))?.[1] ?? path;
 
+// Permission each screen's route requires — mirrors the RequirePermission guards in App.tsx. A user
+// who lacks it is redirected away by the router, so the URL is only ever a transient. Without this
+// guard the SCREEN_OPENED effect (which fires on every pathname change) would record a phantom
+// "Opened <screen>" the user never actually reached — e.g. an HOD who followed a link to /triage.
+// Paths not listed are open to any signed-in user (own profile, an incident they're allowed to open).
+const SCREEN_ACCESS: Array<[RegExp, string[]]> = [
+  [/^\/dashboard/, ['dashboard.view']],
+  [/^\/incidents\/new/, ['incident.create']],
+  [/^\/my-reports/, ['incident.read_own']],
+  [/^\/triage/, ['incident.triage']],
+  [/^\/review/, ['review_queue.view']],
+  [/^\/my-department/, ['incident.read_assigned']],
+  [/^\/incidents\/?$/, ['incident.read_all']],
+  [/^\/capas/, ['capa.read']],
+  [/^\/reports/, ['report.view_all', 'report.view_department']],
+  [/^\/insights/, ['insights.view_all', 'insights.view_department']],
+  [/^\/access-control/, ['admin.access_control']],
+  [/^\/whatsapp-messages/, ['admin.whatsapp_templates']],
+  [/^\/whatsapp-delivery/, ['admin.access_control']],
+  [/^\/audit-log/, ['admin.access_control']],
+  [/^\/admin/, ['admin.user_manage']],
+];
+
+/** Whether this user can actually open this path (so we don't log screens the router will redirect). */
+const canOpenScreen = (path: string): boolean => {
+  const entry = SCREEN_ACCESS.find(([re]) => re.test(path));
+  if (!entry) return true; // open to any signed-in user
+  const user = useAuthStore.getState().user;
+  return entry[1].some((perm) => hasPermission(user, perm));
+};
+
 const setState = (next: Presence) => {
   if (next === state) return;
   const prev = state;
@@ -103,6 +136,8 @@ export function useActivityTracker() {
   const location = useLocation();
 
   useEffect(() => {
+    // Don't record screens the user can't open — the router redirects them, so the page never loads.
+    if (!canOpenScreen(location.pathname)) return;
     trackActivity('SCREEN_OPENED', `Opened ${screenName(location.pathname)}`, { screen: screenName(location.pathname), path: location.pathname });
   }, [location.pathname]);
 
