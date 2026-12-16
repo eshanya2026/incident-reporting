@@ -31,6 +31,7 @@ const ACTOR_FOR: Record<WorkflowAction, Person> = {
   COMPLETE_INVESTIGATION: 'hod',
   SUBMIT_CLOSURE: 'hod',
   REVIEW_RETURN: 'quality',
+  REVIEW_ACCEPT_DEPT: 'quality',
   REVIEW_ACCEPT: 'quality',
   REQUEST_RCA: 'quality',
   SUBMIT_RCA: 'quality',
@@ -40,8 +41,7 @@ const ACTOR_FOR: Record<WorkflowAction, Person> = {
 const validContext = (action: WorkflowAction): WorkflowContext => {
   const base: WorkflowContext = {
     incident: {
-      // A CAPA-required incident is submitted for closure from CAPA_IN_PROGRESS
-      status: action === 'SUBMIT_CLOSURE' ? 'CAPA_IN_PROGRESS' : TRANSITIONS[action].from[0],
+      status: TRANSITIONS[action].from[0],
       reportedBy: 's1',
       departmentId: 'd1',
       requiresRca: true,
@@ -49,12 +49,22 @@ const validContext = (action: WorkflowAction): WorkflowContext => {
     },
     actor: PEOPLE[ACTOR_FOR[action]],
     investigations: [{ departmentId: 'd1', status: 'COMPLETED', findings: 'Label missing on IV bag' }],
+    departmentReviews: [],
     rca: { status: 'COMPLETED' },
     rcaMeeting: { status: 'COMPLETED' },
     capas: [{ id: 'c1', status: 'DONE', ownerDepartmentId: 'd1' }],
     input: { text: 'Some text', riskLikelihood: 3, riskSeverity: 2 },
   };
   if (action === 'ASSIGN') base.input = { severity: 3, departmentHasActiveHod: true };
+  // Quality reviews one department at a time: it must be awaiting review (SUBMITTED) to accept/return.
+  if (action === 'REVIEW_RETURN' || action === 'REVIEW_ACCEPT_DEPT') {
+    base.departmentReviews = [{ departmentId: 'd1', stage: 'SUBMITTED' }];
+    base.input.departmentIds = ['d1'];
+  }
+  // Final close: every involved department's CAPA has already been accepted.
+  if (action === 'REVIEW_ACCEPT') {
+    base.departmentReviews = [{ departmentId: 'd1', stage: 'ACCEPTED' }];
+  }
   return base;
 };
 
@@ -115,7 +125,7 @@ describe.each(WORKFLOW_ACTIONS)('%s', (action) => {
 });
 
 describe('gates', () => {
-  it.each(['REQUEST_INFO', 'RESPOND_INFO', 'REJECT', 'RETURN_TO_QUALITY', 'SUBMIT_CLOSURE', 'REVIEW_RETURN', 'REVIEW_ACCEPT', 'REQUEST_RCA'] as WorkflowAction[])(
+  it.each(['REQUEST_INFO', 'RESPOND_INFO', 'REJECT', 'RETURN_TO_QUALITY', 'SUBMIT_CLOSURE', 'REVIEW_RETURN', 'REVIEW_ACCEPT_DEPT', 'REVIEW_ACCEPT', 'REQUEST_RCA'] as WorkflowAction[])(
     '%s requires text',
     (action) => {
       const ctx = validContext(action);
@@ -158,19 +168,26 @@ describe('gates', () => {
     });
   });
 
-  describe('SUBMIT_CLOSURE', () => {
-    it('is refused directly from UNDER_INVESTIGATION — CAPA is always required first', () => {
+  describe('SUBMIT_CLOSURE (a department submits its own CAPA)', () => {
+    it('is allowed straight from UNDER_INVESTIGATION once this department has finished its own work', () => {
+      // Another department may still be investigating; this one can submit as soon as it is ready.
       const ctx = withIncident(validContext('SUBMIT_CLOSURE'), { status: 'UNDER_INVESTIGATION' });
-      expectFail('SUBMIT_CLOSURE', ctx, 'INVALID_STATE');
+      expect(checkTransition('SUBMIT_CLOSURE', ctx).ok).toBe(true);
     });
 
-    it('needs at least one CAPA', () => {
+    it('is refused while this department is still investigating', () => {
+      const ctx = validContext('SUBMIT_CLOSURE');
+      ctx.investigations = [{ departmentId: 'd1', status: 'IN_PROGRESS', findings: 'x' }];
+      expectFail('SUBMIT_CLOSURE', ctx, 'GATE_FAILED', /investigation/);
+    });
+
+    it('needs this department to have written its CAPA', () => {
       const ctx = validContext('SUBMIT_CLOSURE');
       ctx.capas = [];
-      expectFail('SUBMIT_CLOSURE', ctx, 'GATE_FAILED', /At least one CAPA/);
+      expectFail('SUBMIT_CLOSURE', ctx, 'GATE_FAILED', /CAPA action/);
     });
 
-    it('needs every CAPA done', () => {
+    it('needs every CAPA of this department done', () => {
       const ctx = validContext('SUBMIT_CLOSURE');
       ctx.capas = [
         { id: 'c1', status: 'DONE', ownerDepartmentId: 'd1' },
@@ -180,31 +197,30 @@ describe('gates', () => {
       expectFail('SUBMIT_CLOSURE', ctx, 'GATE_FAILED', /2 CAPA action\(s\) are not marked done/);
     });
 
-    it('accepts CAPA already found effective in an earlier review', () => {
-      const ctx = validContext('SUBMIT_CLOSURE');
-      ctx.capas = [
-        { id: 'c1', status: 'EFFECTIVE', ownerDepartmentId: 'd1' },
-        { id: 'c2', status: 'DONE', ownerDepartmentId: 'd1' },
-      ];
-      expect(checkTransition('SUBMIT_CLOSURE', ctx).ok).toBe(true);
-    });
-
-    it('needs every involved department to have written CAPA', () => {
+    it('ignores another department’s open CAPA — each submits independently', () => {
       const ctx = withIncident(validContext('SUBMIT_CLOSURE'), { notifiedDepartmentIds: ['d2'] });
       ctx.investigations = [
         { departmentId: 'd1', status: 'COMPLETED', findings: 'Label missing on IV bag' },
-        { departmentId: 'd2', status: 'COMPLETED', findings: 'Delay in response' },
+        { departmentId: 'd2', status: 'IN_PROGRESS', findings: '' },
       ];
-      expectFail('SUBMIT_CLOSURE', ctx, 'GATE_FAILED', /Every involved department must write its CAPA/);
+      ctx.capas = [
+        { id: 'c1', status: 'DONE', ownerDepartmentId: 'd1' },
+        { id: 'c2', status: 'OPEN', ownerDepartmentId: 'd2' },
+      ];
+      // The acting HOD (d1) can submit even though d2 has not finished.
+      expect(checkTransition('SUBMIT_CLOSURE', ctx).ok).toBe(true);
     });
 
-    it('needs the RCA when required and the investigation completed', () => {
+    it('is refused once this department has already submitted', () => {
+      const ctx = validContext('SUBMIT_CLOSURE');
+      ctx.departmentReviews = [{ departmentId: 'd1', stage: 'SUBMITTED' }];
+      expectFail('SUBMIT_CLOSURE', ctx, 'GATE_FAILED', /already with Quality/);
+    });
+
+    it('needs the RCA when one is required', () => {
       const ctx = validContext('SUBMIT_CLOSURE');
       ctx.rca = null;
       expectFail('SUBMIT_CLOSURE', ctx, 'GATE_FAILED', /RCA/);
-      const ctx2 = validContext('SUBMIT_CLOSURE');
-      ctx2.investigations = [{ departmentId: 'd1', status: 'IN_PROGRESS' }];
-      expectFail('SUBMIT_CLOSURE', ctx2, 'GATE_FAILED', /investigation/);
     });
   });
 
@@ -308,10 +324,12 @@ describe('availableActions', () => {
     ['INFO_REQUESTED', 'otherStaff', []],
     ['ASSIGNED', 'hod', ['RETURN_TO_QUALITY', 'START_INVESTIGATION']],
     ['ASSIGNED', 'otherHod', []],
-    ['UNDER_INVESTIGATION', 'hod', ['COMPLETE_INVESTIGATION']],
-    ['CAPA_IN_PROGRESS', 'hod', ['SUBMIT_CLOSURE']],
-    ['PENDING_QUALITY_REVIEW', 'quality', ['REVIEW_RETURN', 'REVIEW_ACCEPT', 'REQUEST_RCA']],
-    ['PENDING_QUALITY_REVIEW', 'hod', []],
+    // Each department works its own lane, so an HOD may complete investigation or submit its CAPA
+    // across the whole working phase; the detail page refines these by the department's own stage.
+    ['UNDER_INVESTIGATION', 'hod', ['COMPLETE_INVESTIGATION', 'SUBMIT_CLOSURE']],
+    ['CAPA_IN_PROGRESS', 'hod', ['COMPLETE_INVESTIGATION', 'SUBMIT_CLOSURE']],
+    ['PENDING_QUALITY_REVIEW', 'quality', ['REVIEW_RETURN', 'REVIEW_ACCEPT_DEPT', 'REVIEW_ACCEPT', 'REQUEST_RCA']],
+    ['PENDING_QUALITY_REVIEW', 'hod', ['COMPLETE_INVESTIGATION', 'SUBMIT_CLOSURE']],
     ['RCA_REQUESTED', 'quality', ['SUBMIT_RCA']],
     ['RCA_REQUESTED', 'rcaHead', []],
     ['CLOSED', 'quality', []],

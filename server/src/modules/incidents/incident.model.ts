@@ -105,6 +105,29 @@ export interface IQualityReview extends IActorNote {
   departmentIds?: mongoose.Types.ObjectId[];
 }
 
+/**
+ * Where each involved department currently sits in its own submit → review lane. Investigation and
+ * CAPA are done per department; this records only the review half, so Quality can review and
+ * return/accept each department on its own without the others waiting:
+ *   (writing CAPA, no entry) → SUBMITTED → RETURNED (back to the HOD) ⇄ SUBMITTED → ACCEPTED
+ * The incident closes only once every involved department reaches ACCEPTED (Quality's final close).
+ */
+export const DEPARTMENT_REVIEW_STAGES = ['SUBMITTED', 'RETURNED', 'ACCEPTED'] as const;
+export type DepartmentReviewStage = (typeof DEPARTMENT_REVIEW_STAGES)[number];
+
+export interface IDepartmentReview {
+  departmentId: mongoose.Types.ObjectId;
+  stage: DepartmentReviewStage;
+  /** The HOD's closure summary from their most recent submission. */
+  summary?: string;
+  submittedBy?: mongoose.Types.ObjectId;
+  submittedAt?: Date;
+  /** Quality's remarks from the most recent accept/return of this department. */
+  reviewRemarks?: string;
+  reviewedBy?: mongoose.Types.ObjectId;
+  reviewedAt?: Date;
+}
+
 export interface IIncident extends Document {
   incidentNumber: string;
   reportedBy: mongoose.Types.ObjectId;
@@ -188,6 +211,8 @@ export interface IIncident extends Document {
   hodReturns: IReasonNote[];
   closureSubmission?: IClosureSubmission;
   qualityReviews: IQualityReview[];
+  /** Per-department review lane (one entry per department that has submitted at least once). */
+  departmentReviews: IDepartmentReview[];
   escalationLevel: number;
   escalatedAt?: Date;
   attachments: mongoose.Types.ObjectId[];
@@ -369,6 +394,20 @@ const QualityReviewSchema = new Schema({
   ...actor,
 });
 
+const DepartmentReviewSchema = new Schema(
+  {
+    departmentId: { type: Schema.Types.ObjectId, ref: 'Department', required: true },
+    stage: { type: String, enum: DEPARTMENT_REVIEW_STAGES, required: true },
+    summary: { type: String, trim: true },
+    submittedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    submittedAt: { type: Date },
+    reviewRemarks: { type: String, trim: true },
+    reviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    reviewedAt: { type: Date },
+  },
+  { _id: false }
+);
+
 const IncidentSchema: Schema = new Schema(
   {
     incidentNumber: { type: String, required: true, unique: true, index: true },
@@ -425,6 +464,7 @@ const IncidentSchema: Schema = new Schema(
     hodReturns: [ReasonSchema],
     closureSubmission: { type: ClosureSubmissionSchema },
     qualityReviews: [QualityReviewSchema],
+    departmentReviews: { type: [DepartmentReviewSchema], default: [] },
     escalationLevel: { type: Number, default: 0 },
     escalatedAt: { type: Date },
     attachments: [{ type: Schema.Types.ObjectId, ref: 'Attachment' }],

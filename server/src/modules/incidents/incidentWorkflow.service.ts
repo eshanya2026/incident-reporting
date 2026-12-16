@@ -3,6 +3,8 @@ import { Request } from 'express';
 import {
   Incident,
   IIncident,
+  IDepartmentReview,
+  DepartmentReviewStage,
   IncidentPriority,
   PRIORITY_DEADLINE_HOURS,
   computeQualityScore,
@@ -29,6 +31,7 @@ import {
   availableActions,
   checkTransition,
 } from './incidentWorkflow.rules.js';
+import { expectedDepartmentIds, rollupWorkingStatus } from './incidentProgress.js';
 
 export interface WorkflowInput {
   /** Question, response, reason, summary or remarks, depending on the action. */
@@ -67,6 +70,42 @@ export interface PerformParams {
 
 const INVESTIGATION_DUE_DAYS = 7;
 const idOf = (v: any): string | undefined => (v ? (v._id ?? v).toString() : undefined);
+
+/** Actions whose resulting incident.status is rolled up from every department's stage, not fixed. */
+const DYNAMIC_STATUS_ACTIONS = new Set<WorkflowAction>([
+  'COMPLETE_INVESTIGATION',
+  'SUBMIT_CLOSURE',
+  'REVIEW_RETURN',
+  'REVIEW_ACCEPT_DEPT',
+]);
+
+/** Creates or updates this department's entry in the per-department review lane. */
+const upsertDepartmentReview = (
+  incident: IIncident,
+  departmentId: mongoose.Types.ObjectId,
+  patch: Partial<IDepartmentReview> & { stage: DepartmentReviewStage }
+): void => {
+  const existing = incident.departmentReviews.find((r) => idOf(r.departmentId) === idOf(departmentId));
+  if (existing) {
+    Object.assign(existing, patch);
+  } else {
+    incident.departmentReviews.push({ departmentId, ...patch } as IDepartmentReview);
+  }
+};
+
+/** Overall status rolled up from the departments' current stages (for per-department work actions). */
+const rollupIncidentStatus = (
+  incident: IIncident,
+  investigations: Array<{ departmentId: mongoose.Types.ObjectId; status: string; findings?: string }>
+) =>
+  rollupWorkingStatus(
+    expectedDepartmentIds({
+      departmentId: idOf(incident.departmentId),
+      notifiedDepartmentIds: (incident.notifiedDepartmentIds || []).map((d) => idOf(d)!),
+    }),
+    investigations.map((i) => ({ departmentId: idOf(i.departmentId)!, status: i.status, findings: i.findings })),
+    incident.departmentReviews.map((r) => ({ departmentId: idOf(r.departmentId)!, stage: r.stage }))
+  );
 
 const loadContext = async (incident: IIncident, user: JwtPayload, input: WorkflowInput) => {
   const [investigations, rca, rcaMeeting, capas] = await Promise.all([
@@ -107,6 +146,7 @@ const loadContext = async (incident: IIncident, user: JwtPayload, input: Workflo
       status: i.status,
       findings: i.findings,
     })),
+    departmentReviews: (incident.departmentReviews || []).map((r) => ({ departmentId: idOf(r.departmentId)!, stage: r.stage })),
     rca: rca ? { status: rca.status } : null,
     rcaMeeting: rcaMeeting ? { status: rcaMeeting.status } : null,
     capas: capas.map((c) => ({ id: c._id.toString(), status: c.status, ownerDepartmentId: idOf(c.ownerDepartmentId) })),
@@ -251,67 +291,84 @@ export class IncidentWorkflowService {
         break;
       }
 
-      case 'SUBMIT_CLOSURE':
+      case 'SUBMIT_CLOSURE': {
+        // A department submits its OWN CAPA for review — it enters the review lane as SUBMITTED.
+        const dept = user.departmentId ? new mongoose.Types.ObjectId(user.departmentId) : incident.departmentId!;
+        upsertDepartmentReview(incident, dept, { stage: 'SUBMITTED', summary: text, submittedBy: actorId, submittedAt: now });
         incident.closureSubmission = { summary: text!, ...note };
         break;
+      }
 
       case 'REVIEW_RETURN':
-      case 'REVIEW_ACCEPT': {
-        // Accepting closes the incident, so every completed CAPA is taken as effective. Returning
-        // means the opposite — but only for the department(s) Quality picked; an unselected
-        // department's already-done CAPA is left alone, since it doesn't need rework.
-        const accepted = action === 'REVIEW_ACCEPT';
-        const returnDeptIds = !accepted && input.departmentIds?.length ? new Set(input.departmentIds) : null;
-        const doneCapaIds = capas
-          .filter((c) => c.status === 'DONE')
-          .filter((c) => !returnDeptIds || returnDeptIds.has(idOf(c.ownerDepartmentId) || ''))
+      case 'REVIEW_ACCEPT_DEPT': {
+        // Quality reviews ONE department. Accept → its completed CAPAs become EFFECTIVE and the
+        // department is ACCEPTED. Return → its completed CAPAs go back to OPEN for rework and the
+        // department is RETURNED. Other departments are untouched; the incident is not closed here.
+        const accepted = action === 'REVIEW_ACCEPT_DEPT';
+        const target = new mongoose.Types.ObjectId(input.departmentIds![0]);
+        const targetId = target.toString();
+        const deptCapaIds = capas
+          .filter((c) => idOf(c.ownerDepartmentId) === targetId && c.status === 'DONE')
           .map((c) => c._id);
-        if (doneCapaIds.length > 0) {
+        if (deptCapaIds.length > 0) {
           await Capa.updateMany(
-            { _id: { $in: doneCapaIds } },
+            { _id: { $in: deptCapaIds } },
             {
               $set: {
                 status: accepted ? 'EFFECTIVE' : 'OPEN',
-                verification: {
-                  verifiedBy: actorId,
-                  verifiedAt: now,
-                  effective: accepted,
-                  remarks: text,
-                },
+                verification: { verifiedBy: actorId, verifiedAt: now, effective: accepted, remarks: text },
               },
             }
           );
         }
+        upsertDepartmentReview(incident, target, {
+          stage: accepted ? 'ACCEPTED' : 'RETURNED',
+          reviewRemarks: text,
+          reviewedBy: actorId,
+          reviewedAt: now,
+        });
         incident.qualityReviews.push({
           decision: accepted ? 'ACCEPTED' : 'RETURNED',
           remarks: text!,
-          departmentIds: returnDeptIds ? input.departmentIds!.map((id) => new mongoose.Types.ObjectId(id)) : undefined,
+          departmentIds: [target],
           ...note,
         });
-        if (accepted) {
-          incident.closedAt = now;
-          incident.closedBy = actorId;
-          incident.closureRemarks = text;
-          const reworkCount =
-            incident.hodReturns.length + incident.qualityReviews.filter((r) => r.decision === 'RETURNED').length;
-          incident.qualityScore = computeQualityScore({
-            reportedAt: incident.reportedAt,
-            closedAt: now,
-            severity: incident.severity,
-            reworkCount,
-            capaTypes: capas.map((c) => c.type),
-          });
-          const riskScore = input.riskLikelihood! * input.riskSeverity!;
-          incident.riskAssessment = {
-            likelihood: input.riskLikelihood!,
-            severity: input.riskSeverity!,
-            score: riskScore,
-            band: riskBandFor(riskScore),
-            rationale: input.riskRationale,
-            assessedBy: actorId,
-            assessedAt: now,
-          };
+        break;
+      }
+
+      case 'REVIEW_ACCEPT': {
+        // Final close: every department is already accepted. Any still-DONE CAPAs become effective,
+        // then record the closure, the one incident-wide risk assessment and the quality score.
+        const doneCapaIds = capas.filter((c) => c.status === 'DONE').map((c) => c._id);
+        if (doneCapaIds.length > 0) {
+          await Capa.updateMany(
+            { _id: { $in: doneCapaIds } },
+            { $set: { status: 'EFFECTIVE', verification: { verifiedBy: actorId, verifiedAt: now, effective: true, remarks: text } } }
+          );
         }
+        incident.qualityReviews.push({ decision: 'ACCEPTED', remarks: text!, ...note });
+        incident.closedAt = now;
+        incident.closedBy = actorId;
+        incident.closureRemarks = text;
+        const reworkCount =
+          incident.hodReturns.length + incident.qualityReviews.filter((r) => r.decision === 'RETURNED').length;
+        incident.qualityScore = computeQualityScore({
+          reportedAt: incident.reportedAt,
+          closedAt: now,
+          severity: incident.severity,
+          reworkCount,
+          capaTypes: capas.map((c) => c.type),
+        });
+        const riskScore = input.riskLikelihood! * input.riskSeverity!;
+        incident.riskAssessment = {
+          likelihood: input.riskLikelihood!,
+          severity: input.riskSeverity!,
+          score: riskScore,
+          band: riskBandFor(riskScore),
+          rationale: input.riskRationale,
+          assessedBy: actorId,
+          assessedAt: now,
+        };
         break;
       }
 
@@ -338,7 +395,7 @@ export class IncidentWorkflowService {
         break;
     }
 
-    incident.status = check.to;
+    incident.status = DYNAMIC_STATUS_ACTIONS.has(action) ? rollupIncidentStatus(incident, investigations) : check.to;
 
     try {
       await incident.save();

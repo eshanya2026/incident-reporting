@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { Capa, CapaStatus } from './capa.model.js';
 import { Investigation } from '../investigations/investigation.model.js';
+import { departmentStageOf } from '../incidents/incidentProgress.js';
 import { RootCauseAnalysis } from '../rca/rca.model.js';
 import { AppError } from '../../common/errors/appError.js';
 import { sendSuccess } from '../../common/helpers/response.js';
@@ -41,21 +42,33 @@ const capaDoneSchema = z.object({
 });
 
 /**
- * Each department works independently: a department may write and edit its CAPA as soon as its OWN
- * investigation is complete, without waiting on the other involved departments. The incident stays
- * UNDER_INVESTIGATION until every department has finished investigating (then it moves to
- * CAPA_IN_PROGRESS), so both of those stages are valid CAPA-writing windows for a department that
- * has already completed its own investigation. Once the incident is submitted for review or closed,
- * CAPA editing stops.
+ * Each department works independently: a department may write and edit its CAPA once its OWN
+ * investigation is complete and while it is in a working stage (CAPA, or RETURNED after Quality sent
+ * it back) — judged on this department's own lane, not the incident's overall status, which may be
+ * PENDING_QUALITY_REVIEW because another department is under review. CAPA editing stops once this
+ * department has submitted (it's with Quality) or been accepted, or the incident leaves the working
+ * stages entirely.
  */
-const CAPA_WORK_STATUSES = ['UNDER_INVESTIGATION', 'CAPA_IN_PROGRESS'];
+const idOf = (v: any): string | undefined => (v ? (v._id ?? v).toString() : undefined);
+const CAPA_WORKING_INCIDENT_STATUSES = ['UNDER_INVESTIGATION', 'CAPA_IN_PROGRESS', 'PENDING_QUALITY_REVIEW'];
 const assertDeptMayWriteCapa = async (incident: any, departmentId: unknown, verb: string): Promise<void> => {
-  if (!CAPA_WORK_STATUSES.includes(incident.status)) {
+  if (!CAPA_WORKING_INCIDENT_STATUSES.includes(incident.status)) {
     throw AppError.conflict(`CAPA actions cannot be ${verb} while the incident is ${incident.status}`);
   }
   const investigation = await Investigation.findOne({ incidentId: incident._id, departmentId });
-  if (investigation?.status !== 'COMPLETED') {
+  const reviews = (incident.departmentReviews || []).map((r: any) => ({ departmentId: idOf(r.departmentId)!, stage: r.stage }));
+  const invLite = investigation
+    ? [{ departmentId: idOf(departmentId)!, status: investigation.status, findings: investigation.findings }]
+    : [];
+  const stage = departmentStageOf(idOf(departmentId)!, invLite, reviews);
+  if (stage === 'INVESTIGATING') {
     throw AppError.conflict("Complete your department's investigation before writing its CAPA");
+  }
+  if (stage === 'UNDER_REVIEW') {
+    throw AppError.conflict("Your department's CAPA is with Quality for review and cannot be changed now");
+  }
+  if (stage === 'ACCEPTED') {
+    throw AppError.conflict("Your department's CAPA has already been accepted and cannot be changed");
   }
 };
 

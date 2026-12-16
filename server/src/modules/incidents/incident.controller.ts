@@ -14,6 +14,8 @@ import { Department } from '../departments/department.model.js';
 import { Location } from '../locations/location.model.js';
 import { User } from '../users/user.model.js';
 import { Role } from '../roles/role.model.js';
+import { Investigation } from '../investigations/investigation.model.js';
+import { departmentStageOf, expectedDepartmentIds } from './incidentProgress.js';
 import { IncidentWorkflowService, WorkflowInput } from './incidentWorkflow.service.js';
 import { WorkflowAction } from './incidentWorkflow.rules.js';
 import { RcaMeeting } from '../rca/rcaMeeting.model.js';
@@ -177,6 +179,31 @@ const toStaffView = (incident: any) => ({
   ...(incident.status === 'CLOSED' ? pick(incident, ['closureRemarks', 'closedAt', 'qualityScore']) : {}),
 });
 
+const idOfDept = (v: any): string | undefined => (v ? (v._id ?? v).toString() : undefined);
+
+/**
+ * Each involved department's current stage across its own investigation → CAPA → review lane, with
+ * its name — so the detail page can show the per-department lanes and the HOD/Quality controls
+ * without re-deriving the state on the client.
+ */
+const departmentProgressOf = async (incident: IIncident) => {
+  const expected = expectedDepartmentIds({
+    departmentId: idOfDept(incident.departmentId),
+    notifiedDepartmentIds: (incident.notifiedDepartmentIds || []).map((d) => idOfDept(d)!),
+  });
+  if (expected.length === 0) return [];
+  const investigations = await Investigation.find({ incidentId: incident._id }).select('departmentId status findings');
+  const invLite = investigations.map((i) => ({ departmentId: idOfDept(i.departmentId)!, status: i.status, findings: i.findings }));
+  const reviewLite = (incident.departmentReviews || []).map((r) => ({ departmentId: idOfDept(r.departmentId)!, stage: r.stage }));
+  const nameOf = (deptId: string): string | undefined => {
+    const lead: any = incident.departmentId;
+    if (idOfDept(lead) === deptId) return lead?.name;
+    const inv: any = (incident.notifiedDepartmentIds || []).find((d: any) => idOfDept(d) === deptId);
+    return inv?.name;
+  };
+  return expected.map((deptId) => ({ departmentId: deptId, name: nameOf(deptId), stage: departmentStageOf(deptId, invLite, reviewLite) }));
+};
+
 /** Full incident as returned by the API, with the actions this user can take now. */
 const incidentDetail = async (id: string, user: JwtPayload): Promise<any> => {
   const incident: IIncident | null = await populateDetail(Incident.findById(id));
@@ -186,7 +213,11 @@ const incidentDetail = async (id: string, user: JwtPayload): Promise<any> => {
   if (!canViewIncident(user, incident)) {
     throw AppError.forbidden('You do not have access to this incident');
   }
-  const detail = { ...incident.toObject(), availableActions: IncidentWorkflowService.availableActions(incident, user) };
+  const detail = {
+    ...incident.toObject(),
+    availableActions: IncidentWorkflowService.availableActions(incident, user),
+    departmentProgress: await departmentProgressOf(incident),
+  };
   return redactReporter(isStaffView(user) ? toStaffView(detail) : detail, user);
 };
 
@@ -563,15 +594,19 @@ export const submitForClosure = workflowEndpoint(
   'Incident submitted for Quality review'
 );
 
-/** Quality reviews: ACCEPT → CLOSED, RETURN → CAPA_IN_PROGRESS, REQUEST_RCA → RCA_REQUESTED. */
+/**
+ * Quality reviews, per department: ACCEPT_DEPT accepts one department's CAPA, RETURN sends one
+ * department back for rework (both keep the incident open for the others), ACCEPT is the final
+ * close once every department is accepted, and REQUEST_RCA opens an RCA.
+ */
 export const reviewIncident = workflowEndpoint(
   z.object({
-    decision: z.enum(['ACCEPT', 'RETURN', 'REQUEST_RCA']),
+    decision: z.enum(['ACCEPT', 'ACCEPT_DEPT', 'RETURN', 'REQUEST_RCA']),
     remarks: requiredText('Review remarks'),
     rcaHeadId: z.string().optional(),
-    // RETURN: which department(s) need rework; omitted/empty returns every department.
+    // ACCEPT_DEPT / RETURN: the single department being accepted or sent back.
     departmentIds: z.array(objectId('Department')).optional(),
-    // ACCEPT: likelihood × severity risk rating, required before closing (see incident.model.ts).
+    // ACCEPT (final close): likelihood × severity risk rating, required before closing (see incident.model.ts).
     riskLikelihood: z.number().int().min(1).max(5).optional(),
     riskSeverity: z.number().int().min(1).max(5).optional(),
     riskRationale: z.string().trim().max(2000).optional(),
@@ -580,6 +615,8 @@ export const reviewIncident = workflowEndpoint(
     action:
       b.decision === 'ACCEPT'
         ? 'REVIEW_ACCEPT'
+        : b.decision === 'ACCEPT_DEPT'
+        ? 'REVIEW_ACCEPT_DEPT'
         : b.decision === 'REQUEST_RCA'
         ? 'REQUEST_RCA'
         : 'REVIEW_RETURN',

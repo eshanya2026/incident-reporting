@@ -1,6 +1,7 @@
 import { ROLE_CODES, actsAsQuality } from '../../common/enums/permissions.js';
-import type { IncidentStatus } from './incident.model.js';
+import type { IncidentStatus, DepartmentReviewStage } from './incident.model.js';
 import type { CapaStatus } from '../capa/capa.model.js';
+import { departmentStageOf, expectedDepartmentIds, allDepartmentsAccepted } from './incidentProgress.js';
 
 // Pure workflow rules: which action may move an incident from which status to which,
 // who may perform it, and which conditions (gates) must hold. No database access here —
@@ -16,6 +17,7 @@ export const WORKFLOW_ACTIONS = [
   'COMPLETE_INVESTIGATION',
   'SUBMIT_CLOSURE',
   'REVIEW_RETURN',
+  'REVIEW_ACCEPT_DEPT',
   'REVIEW_ACCEPT',
   'REQUEST_RCA',
   'SUBMIT_RCA',
@@ -47,6 +49,8 @@ export interface WorkflowContext {
   };
   /** One per department that has started investigating (lead and/or involved departments). */
   investigations?: Array<{ departmentId: string; status: string; findings?: string }>;
+  /** Per-department review lane, one entry per department that has submitted its CAPA at least once. */
+  departmentReviews?: Array<{ departmentId: string; stage: DepartmentReviewStage }>;
   /** Investigation-stage RCA (HOD's 5-Why, required for severity 4–5) — see rca.model.ts. */
   rca?: { status: string } | null;
   /** Review-stage RCA meeting, scheduled by the RCA Head when Quality requests one — see rcaMeeting.model.ts. */
@@ -80,22 +84,19 @@ export interface TransitionRule {
 
 const requireText = (what: string) => (ctx: WorkflowContext) => (ctx.input.text?.trim() ? null : `${what} is required`);
 
-/** The lead department, plus every department Quality marked as involved — each must do its own part. */
-const expectedDepartments = (ctx: WorkflowContext): string[] =>
-  [...new Set([ctx.incident.departmentId, ...(ctx.incident.notifiedDepartmentIds || [])].filter(Boolean) as string[])];
+/** The lead department, plus every department Quality marked as involved — each runs its own lane. */
+const expectedDepartments = (ctx: WorkflowContext): string[] => expectedDepartmentIds(ctx.incident);
 
-const investigationComplete = (ctx: WorkflowContext): string | null => {
-  const missing = expectedDepartments(ctx).filter((deptId) => {
-    const inv = ctx.investigations?.find((i) => i.departmentId === deptId);
-    return !inv || inv.status !== 'COMPLETED' || !inv.findings?.trim();
-  });
-  if (missing.length) {
-    return expectedDepartments(ctx).length > 1
-      ? 'Every involved department must complete its investigation with findings first'
-      : 'The investigation must be completed with findings first';
-  }
-  return null;
-};
+const invLite = (ctx: WorkflowContext) => ctx.investigations || [];
+const reviewLite = (ctx: WorkflowContext) => ctx.departmentReviews || [];
+const stageOf = (ctx: WorkflowContext, deptId: string) => departmentStageOf(deptId, invLite(ctx), reviewLite(ctx));
+
+/** The acting HOD's own department's current stage (for its own investigation/CAPA/submit actions). */
+const actorStage = (ctx: WorkflowContext): string | null =>
+  ctx.actor.departmentId ? stageOf(ctx, ctx.actor.departmentId) : null;
+
+/** The single department Quality is reviewing (accept/return one department at a time). */
+const targetDepartment = (ctx: WorkflowContext): string | undefined => ctx.input.departmentIds?.[0];
 
 const rcaIfRequired = (ctx: WorkflowContext): string | null =>
   ctx.incident.requiresRca && ctx.rca?.status !== 'COMPLETED'
@@ -165,56 +166,94 @@ export const TRANSITIONS: Record<WorkflowAction, TransitionRule> = {
     label: 'HOD starts the investigation',
   },
   COMPLETE_INVESTIGATION: {
-    from: ['UNDER_INVESTIGATION'],
+    // Each department completes its own investigation independently; the overall status is then
+    // rolled up from every department's stage (see DYNAMIC_STATUS_ACTIONS in the service), so this
+    // may run while another department is still investigating, writing CAPA or under review.
+    from: ['UNDER_INVESTIGATION', 'CAPA_IN_PROGRESS', 'PENDING_QUALITY_REVIEW'],
     to: 'CAPA_IN_PROGRESS',
     actor: 'INVOLVED_HOD',
-    label: 'HOD completes the investigation and moves on to CAPA',
-    gate: (ctx) => firstError(investigationComplete(ctx), rcaIfRequired(ctx)),
+    label: 'HOD completes its department’s investigation',
+    // The acting department's investigation is set COMPLETED (with findings) by the /complete
+    // endpoint before this runs, so here we only guard the incident-wide RCA when one is required.
+    gate: (ctx) => {
+      const dept = ctx.actor.departmentId;
+      const inv = dept ? invLite(ctx).find((i) => i.departmentId === dept) : undefined;
+      if (!inv || inv.status !== 'COMPLETED' || !inv.findings?.trim()) {
+        return 'The investigation must be completed with findings first';
+      }
+      return rcaIfRequired(ctx);
+    },
   },
   SUBMIT_CLOSURE: {
-    // Every incident writes a CAPA before closure, regardless of severity — so this is reached
-    // only via CAPA_IN_PROGRESS (COMPLETE_INVESTIGATION), never directly from UNDER_INVESTIGATION.
-    from: ['CAPA_IN_PROGRESS'],
+    // A department submits its OWN CAPA for review as soon as it is ready, independent of the
+    // others. The incident may already be PENDING_QUALITY_REVIEW because another department is
+    // under review; this department can still submit. Status is rolled up afterwards.
+    from: ['UNDER_INVESTIGATION', 'CAPA_IN_PROGRESS', 'PENDING_QUALITY_REVIEW'],
     to: 'PENDING_QUALITY_REVIEW',
     actor: 'INVOLVED_HOD',
-    label: 'HOD submits the incident for Quality review',
+    label: 'HOD submits its department’s CAPA for Quality review',
     gate: (ctx) => {
-      const open = ctx.capas.filter((c) => c.status === 'OPEN').length;
-      const missingCapaDepts = expectedDepartments(ctx).filter(
-        (deptId) => !ctx.capas.some((c) => c.ownerDepartmentId === deptId)
-      );
+      const dept = ctx.actor.departmentId;
+      if (!dept) return 'Only an involved department’s HOD can submit its CAPA';
+      const stage = actorStage(ctx);
+      if (stage === 'INVESTIGATING') return 'Complete your department’s investigation first';
+      if (stage === 'UNDER_REVIEW') return 'Your department’s CAPA is already with Quality for review';
+      if (stage === 'ACCEPTED') return 'Your department’s CAPA has already been accepted';
+      const myCapas = ctx.capas.filter((c) => c.ownerDepartmentId === dept);
+      const open = myCapas.filter((c) => c.status === 'OPEN').length;
       return firstError(
-        investigationComplete(ctx),
         rcaIfRequired(ctx),
-        ctx.capas.length === 0 ? 'At least one CAPA is required' : null,
-        missingCapaDepts.length ? 'Every involved department must write its CAPA action(s) first' : null,
+        myCapas.length === 0 ? 'Write your department’s CAPA action(s) first' : null,
         open ? `${open} CAPA action(s) are not marked done` : null,
         requireText('A closure summary')(ctx)
       );
     },
   },
   REVIEW_RETURN: {
+    // Quality returns ONE department's CAPA for rework; the other departments are untouched. Its
+    // completed CAPA goes back to OPEN and the department re-works and re-submits (see the service).
     from: ['PENDING_QUALITY_REVIEW'],
     to: 'CAPA_IN_PROGRESS',
     actor: 'QUALITY',
-    label: 'Quality sends the incident back to the HOD',
-    // The selected department(s)' completed CAPA goes back to OPEN for their HOD to redo; an
-    // unselected department's CAPA is left alone (see incidentWorkflow.service.ts).
-    gate: (ctx) =>
-      firstError(
-        requireText('Review remarks')(ctx),
-        (ctx.input.departmentIds || []).some((d) => !expectedDepartments(ctx).includes(d))
-          ? 'Selected department is not part of this incident'
-          : null
-      ),
+    label: 'Quality sends a department’s CAPA back to its HOD',
+    gate: (ctx) => {
+      const target = targetDepartment(ctx);
+      if (!target) return 'Select the department to send back';
+      if (!expectedDepartments(ctx).includes(target)) return 'Selected department is not part of this incident';
+      if (stageOf(ctx, target) !== 'UNDER_REVIEW') return 'That department is not awaiting review';
+      return requireText('Review remarks')(ctx);
+    },
+  },
+  REVIEW_ACCEPT_DEPT: {
+    // Quality accepts ONE department's CAPA (its actions become EFFECTIVE). The incident is not
+    // closed here — it closes only once every department is accepted, via REVIEW_ACCEPT.
+    from: ['PENDING_QUALITY_REVIEW'],
+    to: 'PENDING_QUALITY_REVIEW',
+    actor: 'QUALITY',
+    label: 'Quality accepts a department’s CAPA',
+    gate: (ctx) => {
+      const target = targetDepartment(ctx);
+      if (!target) return 'Select the department to accept';
+      if (!expectedDepartments(ctx).includes(target)) return 'Selected department is not part of this incident';
+      if (stageOf(ctx, target) !== 'UNDER_REVIEW') return 'That department is not awaiting review';
+      return requireText('Review remarks')(ctx);
+    },
   },
   REVIEW_ACCEPT: {
+    // Final close: allowed only once every involved department's CAPA has been accepted. Captures
+    // the one incident-wide risk assessment and closure summary.
     from: ['PENDING_QUALITY_REVIEW'],
     to: 'CLOSED',
     actor: 'QUALITY',
-    label: 'Quality accepts the CAPA and completes the incident',
-    // Every completed CAPA is auto-marked EFFECTIVE on close (see incidentWorkflow.service.ts)
-    gate: (ctx) => firstError(requireText('Closure remarks')(ctx), riskAssessmentRequired(ctx)),
+    label: 'Quality completes and closes the incident',
+    gate: (ctx) =>
+      firstError(
+        allDepartmentsAccepted(expectedDepartments(ctx), invLite(ctx), reviewLite(ctx))
+          ? null
+          : 'Every involved department’s CAPA must be accepted before the incident can be closed',
+        requireText('Closure remarks')(ctx),
+        riskAssessmentRequired(ctx)
+      ),
   },
   REQUEST_RCA: {
     from: ['PENDING_QUALITY_REVIEW'],

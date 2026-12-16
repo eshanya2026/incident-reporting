@@ -30,15 +30,29 @@ const saveInvestigationSchema = z.object({
   recommendation: z.string().optional(),
 });
 
-// The HOD can edit the investigation while working on the incident, not once it is with Quality
-const EDITABLE_STATUSES = ['UNDER_INVESTIGATION', 'CAPA_IN_PROGRESS'];
+// The incident is in a stage where departments are still doing their own work (not pre-work,
+// terminal, or in the incident-wide RCA detour).
+const WORKING_STATUSES = ['UNDER_INVESTIGATION', 'CAPA_IN_PROGRESS', 'PENDING_QUALITY_REVIEW'];
 const INVESTIGATION_DUE_DAYS = 7;
 
 const idOf = (v: any): string | undefined => (v ? (v._id ?? v).toString() : undefined);
 
-const assertEditable = (incident: IIncident): void => {
-  if (!EDITABLE_STATUSES.includes(incident.status)) {
+/**
+ * A HOD may edit/complete its own investigation while the department is still working — not once
+ * that department has submitted its CAPA (it's with Quality) or been accepted, and not once the
+ * incident has left the working stages. Each department is judged on its own review lane, so one
+ * department being under review never freezes another that is still investigating.
+ */
+const assertEditable = (incident: IIncident, investigation: { departmentId: any }): void => {
+  if (!WORKING_STATUSES.includes(incident.status)) {
     throw AppError.conflict(`The investigation cannot be changed while the incident is ${incident.status}`);
+  }
+  const review = (incident.departmentReviews || []).find((r) => idOf(r.departmentId) === idOf(investigation.departmentId));
+  if (review?.stage === 'SUBMITTED') {
+    throw AppError.conflict('Your department’s CAPA is with Quality for review and cannot be changed now');
+  }
+  if (review?.stage === 'ACCEPTED') {
+    throw AppError.conflict('Your department’s CAPA has already been accepted and cannot be changed');
   }
 };
 
@@ -160,7 +174,7 @@ export const updateInvestigation = async (req: Request, res: Response, next: Nex
     }
     const incident = await loadIncidentForWork(req, investigation.incidentId.toString());
     assertOwnDepartment(req, investigation);
-    assertEditable(incident);
+    assertEditable(incident, investigation);
     const evidenceIds = await checkEvidence(req, investigation, data);
 
     applyInvestigationFields(investigation, data);
@@ -189,7 +203,7 @@ export const completeInvestigation = async (req: Request, res: Response, next: N
     }
     const incident = await loadIncidentForWork(req, investigation.incidentId.toString());
     assertOwnDepartment(req, investigation);
-    assertEditable(incident);
+    assertEditable(incident, investigation);
     const evidenceIds = await checkEvidence(req, investigation, data);
 
     applyInvestigationFields(investigation, data);
@@ -208,35 +222,17 @@ export const completeInvestigation = async (req: Request, res: Response, next: N
     await investigation.save();
     await linkAttachments(evidenceIds, 'INVESTIGATION', investigation._id);
 
-    let message = 'Investigation completed successfully';
+    // Each department completes its own investigation independently; this rolls the incident's
+    // overall status forward and opens this department's CAPA, whatever the other departments are
+    // doing. (No-op for the overall status if another department is further behind or ahead.)
+    await IncidentWorkflowService.perform({
+      incidentId: incident._id.toString(),
+      action: 'COMPLETE_INVESTIGATION',
+      user: req.user!,
+      req,
+    });
 
-    // Every incident writes a CAPA before closure, regardless of severity. The incident only
-    // moves on to CAPA_IN_PROGRESS once every involved department's investigation is complete
-    // (see investigationComplete in incidentWorkflow.rules.ts) — so this may be a no-op here if
-    // other departments haven't finished theirs yet; this department's work is still saved above.
-    if (incident.status === 'UNDER_INVESTIGATION') {
-      try {
-        await IncidentWorkflowService.perform({
-          incidentId: incident._id.toString(),
-          action: 'COMPLETE_INVESTIGATION',
-          user: req.user!,
-          req,
-        });
-      } catch {
-        const expectedDeptIds = [incident.departmentId, ...(incident.notifiedDepartmentIds || [])]
-          .filter(Boolean)
-          .map((d: any) => d.toString());
-        const doneInvestigations = await Investigation.find({ incidentId: incident._id, status: 'COMPLETED' });
-        const doneDeptIds = new Set(doneInvestigations.map((i) => i.departmentId.toString()));
-        const pendingDeptIds = expectedDeptIds.filter((id) => !doneDeptIds.has(id));
-        if (pendingDeptIds.length) {
-          const pendingDepts = await Department.find({ _id: { $in: pendingDeptIds } }).select('name');
-          message = `Your investigation is complete. Waiting on: ${pendingDepts.map((d) => d.name).join(', ')}.`;
-        }
-      }
-    }
-
-    sendSuccess(res, investigation, message);
+    sendSuccess(res, investigation, 'Investigation completed — you can now add your department’s CAPA');
   } catch (error) {
     next(error);
   }
