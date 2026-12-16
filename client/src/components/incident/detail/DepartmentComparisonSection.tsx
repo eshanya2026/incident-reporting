@@ -1,9 +1,7 @@
-import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Columns3, Microscope, Paperclip, Undo2 } from 'lucide-react';
 import { api } from '../../../lib/api';
-import { useAction } from '../../../lib/useAction';
-import { Button, Card, inputClass } from '../../ui/primitives';
+import { Card } from '../../ui/primitives';
 import { openAttachment } from '../../../lib/files';
 import { toast } from '../../../store/useToastStore';
 
@@ -15,67 +13,31 @@ const INVESTIGATION_STATUS_META: Record<string, { label: string; classes: string
   DRAFT: { label: 'Draft', classes: 'bg-slate-100 text-slate-600 border-slate-200' },
 };
 
-/** Sends just this one department's CAPA back for rework — other departments are untouched. */
-function ReturnToHodControl({ incidentId, deptId, deptName }: { incidentId: string; deptId: string; deptName: string }) {
-  const { run, busy, error } = useAction(incidentId);
-  const [open, setOpen] = useState(false);
-  const [remarks, setRemarks] = useState('');
-
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-red-700 hover:text-red-900 cursor-pointer"
-      >
-        <Undo2 className="w-4 h-4" /> Return to HOD
-      </button>
-    );
-  }
-
-  return (
-    <div className="space-y-2 p-2.5 rounded-lg bg-red-50/60 border border-red-200">
-      <textarea
-        rows={2}
-        value={remarks}
-        onChange={(e) => setRemarks(e.target.value)}
-        placeholder={`Why does ${deptName} need to rework this...`}
-        className={`${inputClass} text-[13px]`}
-      />
-      <div className="flex items-center gap-2">
-        <Button
-          variant="danger"
-          busy={busy}
-          disabled={!remarks.trim()}
-          onClick={async () => {
-            const ok = await run(() =>
-              api.post(`/incidents/${incidentId}/review`, { decision: 'RETURN', remarks: remarks.trim(), departmentIds: [deptId] })
-            );
-            if (ok) {
-              setOpen(false);
-              setRemarks('');
-              toast.success(`Sent back to ${deptName} for rework`);
-            }
-          }}
-          className="!px-2.5 !py-1 text-[12.5px]"
-        >
-          <Undo2 className="w-4 h-4" /> Send back
-        </Button>
-        <button type="button" onClick={() => setOpen(false)} className="text-[12.5px] font-semibold text-clinicalText-secondary hover:text-clinicalText-primary cursor-pointer">
-          Cancel
-        </button>
-      </div>
-      {error && <p className="text-[12.5px] text-red-700">{error}</p>}
-    </div>
-  );
-}
+// Each department's lane stage — Quality accepts/returns each one from the review panel; this
+// comparison is read-only and just labels where every department currently stands.
+const STAGE_META: Record<string, { label: string; classes: string }> = {
+  INVESTIGATING: { label: 'Investigating', classes: 'bg-sky-50 text-sky-700 border-sky-200' },
+  CAPA: { label: 'Writing CAPA', classes: 'bg-amber-50 text-amber-700 border-amber-200' },
+  UNDER_REVIEW: { label: 'Awaiting review', classes: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  RETURNED: { label: 'Sent back', classes: 'bg-red-50 text-red-700 border-red-200' },
+  ACCEPTED: { label: 'Accepted', classes: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+};
 
 /**
  * Quality's side-by-side view of every involved department's investigation and CAPA, once more
  * than one department is working the same incident — each writes its own, so this is the one
  * screen that compares them together instead of hunting through each department's own section.
+ * Read-only: accepting or returning a department happens in the Quality review panel below.
  */
-export default function DepartmentComparisonSection({ incident, capas }: { incident: any; capas: any[] }) {
+export default function DepartmentComparisonSection({
+  incident,
+  capas,
+  departmentProgress,
+}: {
+  incident: any;
+  capas: any[];
+  departmentProgress?: any[];
+}) {
   const investigationsQuery = useQuery({
     queryKey: ['investigations', incident._id],
     queryFn: () => api.get(`/incidents/${incident._id}/investigations`),
@@ -134,6 +96,16 @@ export default function DepartmentComparisonSection({ incident, capas }: { incid
                   <span className="text-[11px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">Involved</span>
                 )}
               </div>
+
+              {(() => {
+                const stage = (departmentProgress || []).find((p) => p.departmentId === deptId)?.stage;
+                const meta = stage ? STAGE_META[stage] : null;
+                return meta ? (
+                  <span className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full border ${meta.classes}`}>
+                    {meta.label}
+                  </span>
+                ) : null;
+              })()}
 
               <div className="flex items-center gap-1.5 text-[12px]">
                 <Microscope className="w-3.5 h-3.5 text-clinicalText-muted shrink-0" />
@@ -225,10 +197,6 @@ export default function DepartmentComparisonSection({ incident, capas }: { incid
                   </div>
                   <p className="mt-0.5 whitespace-pre-wrap">{lastReturn.remarks}</p>
                 </div>
-              )}
-
-              {deptId && incident.availableActions?.includes('REVIEW_RETURN') && (
-                <ReturnToHodControl incidentId={incident._id} deptId={deptId} deptName={dept.name || 'this department'} />
               )}
 
               {evidence.length > 0 && (

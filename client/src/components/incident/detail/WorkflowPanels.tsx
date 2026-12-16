@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, Circle, Clock, MessageSquare, Paperclip, Play, Send, Undo2, GitBranch, Calendar, BarChart3, Gauge, Upload } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { useAction, errorMessage } from '../../../lib/useAction';
-import { statusMeta, scoreBand, LIKELIHOOD_LABELS, RISK_SEVERITY_LABELS, RISK_BAND_META } from '../../../lib/incidentMeta';
+import { statusMeta, scoreBand, idOf, LIKELIHOOD_LABELS, RISK_SEVERITY_LABELS, RISK_BAND_META } from '../../../lib/incidentMeta';
 import { Button, Card, Notice, inputClass, labelClass } from '../../ui/primitives';
 import { openAttachment, uploadFile } from '../../../lib/files';
 import { toast } from '../../../store/useToastStore';
@@ -177,24 +177,30 @@ export function SubmitClosurePanel({
   rca: any;
   capas: any[];
 }) {
+  const user = useAuthStore((s) => s.user);
   const { run, busy, error } = useAction(incident._id);
   const [summary, setSummary] = useState('');
 
+  // This department submits its OWN CAPA — the checks and the sent-back notice are about this
+  // department only; the other involved departments submit and are reviewed on their own.
+  const myDeptId = idOf(user?.departmentId);
+  const myCapas = capas.filter((c) => idOf(c.ownerDepartmentId) === myDeptId);
   const checks = [
-    { label: 'Investigation completed', ok: investigation?.status === 'COMPLETED' },
+    { label: 'Your investigation completed', ok: investigation?.status === 'COMPLETED' },
     ...(incident.requiresRca ? [{ label: 'RCA completed', ok: rca?.status === 'COMPLETED' }] : []),
-    ...(incident.requiresCapa
-      ? [
-          { label: 'At least one CAPA action', ok: capas.length > 0 },
-          { label: 'Every CAPA action marked done', ok: capas.length > 0 && capas.every((c) => c.status !== 'OPEN') },
-        ]
-      : []),
+    { label: 'At least one CAPA action', ok: myCapas.length > 0 },
+    { label: 'Every CAPA action marked done', ok: myCapas.length > 0 && myCapas.every((c) => c.status !== 'OPEN') },
   ];
   const ready = checks.every((c) => c.ok);
-  const lastReturn = incident.qualityReviews?.filter((r: any) => r.decision === 'RETURNED').slice(-1)[0];
+  const lastReturn = [...(incident.qualityReviews || [])]
+    .filter(
+      (r: any) =>
+        r.decision === 'RETURNED' && (!r.departmentIds?.length || r.departmentIds.some((d: any) => idOf(d) === myDeptId))
+    )
+    .slice(-1)[0];
 
   return (
-    <Card title="Submit for Quality review" icon={Send} tone="action">
+    <Card title="Submit your department’s CAPA for review" icon={Send} tone="action">
       {lastReturn && (
         <Notice tone="warning">
           <strong>Quality sent this back:</strong> {lastReturn.remarks}

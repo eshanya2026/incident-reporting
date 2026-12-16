@@ -66,7 +66,9 @@ export default function InvestigationSection({
   });
   const completed = investigation.status === 'COMPLETED';
   const rcaMissing = incident.requiresRca && rca?.status !== 'COMPLETED';
-  const canComplete = editable && incident.status === 'UNDER_INVESTIGATION' && !completed;
+  // A department completes its own investigation on its own timeline — independent of the overall
+  // incident status, which may already have moved on because another department is further ahead.
+  const canComplete = editable && !completed;
 
   return (
     <Card

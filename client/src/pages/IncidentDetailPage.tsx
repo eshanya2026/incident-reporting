@@ -8,7 +8,7 @@ import { trackActivity } from '../lib/activityTracker';
 import { useAuthStore } from '../store/useAuthStore';
 import { toast } from '../store/useToastStore';
 import { hasPermission, homePath, isWorkingDepartment } from '../lib/rbac';
-import { PRIORITY_COLOR, PRIORITY_META, SEVERITY_META, WORKFLOW_STEPS } from '../lib/incidentMeta';
+import { PRIORITY_COLOR, PRIORITY_META, SEVERITY_META, WORKFLOW_STEPS, idOf } from '../lib/incidentMeta';
 import { errorMessage } from '../lib/useAction';
 import { Card, Field, Notice } from '../components/ui/primitives';
 import { ConfidentialReporter, SeverityBadge, StatusBadge } from '../components/incident/Badges';
@@ -124,14 +124,23 @@ export default function IncidentDetailPage() {
   // Responsible department, or a department Quality marked as involved — both co-work the
   // investigation and CAPA (see incidentAccess.ts canWorkOnIncident on the server).
   const canWorkIncident = hasPermission(user, 'investigation.write') && isWorkingDepartment(user, incident);
-  const workEditable = canWorkIncident && ['UNDER_INVESTIGATION', 'CAPA_IN_PROGRESS'].includes(status);
-  // Each department works independently: its CAPA opens as soon as its OWN investigation is complete,
-  // regardless of whether the other involved departments have finished theirs. The incident itself
-  // only moves to CAPA_IN_PROGRESS once every department has completed, but this department shouldn't
-  // have to wait on the others to write its CAPA.
-  const myInvestigationDone = (investigation as any)?.status === 'COMPLETED';
-  const capaEditable =
-    canWorkIncident && myInvestigationDone && ['UNDER_INVESTIGATION', 'CAPA_IN_PROGRESS'].includes(status);
+
+  // Each department runs its own investigation → CAPA → review lane, independent of the others.
+  // departmentProgress (from the server) gives every involved department's current stage; this user's
+  // own department's stage drives what they can edit, submit, or only view.
+  const departmentProgress: any[] = incident.departmentProgress || [];
+  const myDeptId = idOf(user?.departmentId);
+  const myStage: string | undefined = departmentProgress.find((p) => p.departmentId === myDeptId)?.stage;
+  const anyUnderReview = departmentProgress.some((p) => p.stage === 'UNDER_REVIEW');
+  const allDepartmentsAccepted =
+    departmentProgress.length > 0 && departmentProgress.every((p) => p.stage === 'ACCEPTED');
+
+  // Investigation is editable while this department is still working it (not once submitted/accepted).
+  const workEditable = canWorkIncident && ['INVESTIGATING', 'CAPA', 'RETURNED'].includes(myStage || '');
+  // CAPA is editable once this department's own investigation is complete, until it submits for review.
+  const capaEditable = canWorkIncident && ['CAPA', 'RETURNED'].includes(myStage || '');
+  const myCapaSubmitted = myStage === 'UNDER_REVIEW';
+  const myCapaAccepted = myStage === 'ACCEPTED';
 
   const isRcaRequested = status === 'RCA_REQUESTED';
   // Quality scheduled the meeting and uploads its report; the RCA Head just views the meeting
@@ -139,16 +148,18 @@ export default function IncidentDetailPage() {
   const canPerformRca = (user?.roles || []).some((r: string) => ['RCA_HEAD', 'QUALITY', 'ADMIN'].includes(r));
   // RcaMeetingPanel replaces this 5-Why form during RCA_REQUESTED; this form stays only for the
   // HOD's investigation-stage RCA (severity 4–5).
-  const rcaEditable = workEditable && incident.requiresRca;
+  const rcaEditable = canWorkIncident && myStage === 'INVESTIGATING' && incident.requiresRca;
 
-  const showSubmit =
-    actions.includes('SUBMIT_CLOSURE') &&
-    (status === 'CAPA_IN_PROGRESS' || (!incident.requiresCapa && investigation?.status === 'COMPLETED'));
+  // This department may submit its own CAPA for review once its investigation is done (CAPA stage, or
+  // RETURNED after Quality sent it back) — regardless of what the other departments are doing.
+  const showSubmit = canWorkIncident && ['CAPA', 'RETURNED'].includes(myStage || '');
   const hasActionPanel =
     actions.includes('ASSIGN') ||
     actions.includes('RESPOND_INFO') ||
     actions.includes('START_INVESTIGATION') ||
     showSubmit ||
+    myCapaSubmitted ||
+    myCapaAccepted ||
     actions.includes('REVIEW_ACCEPT') ||
     workEditable ||
     (isRcaRequested && canPerformRca);
@@ -341,21 +352,42 @@ export default function IncidentDetailPage() {
         {/* Investigation findings */}
         <InvestigationSection incident={incident} investigation={investigation} rca={rca} editable={workEditable} />
 
-        {/* CAPA actions — shown to a working department once its own investigation is complete
-            (independent of the others), and to Quality reviewers once the incident reaches a CAPA stage. */}
-        {hasPermission(user, 'capa.read') &&
-          (CAPA_STAGES.includes(status) || (myInvestigationDone && INVESTIGATION_STAGES.includes(status))) && (
+        {/* CAPA actions — a working department sees and edits its own CAPA once its investigation is
+            complete; after it submits, it stays visible read-only. (Reviewers use the comparison below.) */}
+        {canWorkIncident && myStage && myStage !== 'INVESTIGATING' && (
           <CapaSection incident={incident} capas={capas} editable={capaEditable} loading={capasQuery.isLoading} />
         )}
+
+        {/* This department submits its own CAPA for Quality review (independent of the others). */}
         {showSubmit && <SubmitClosurePanel incident={incident} investigation={investigation} rca={rca} capas={capas} />}
+
+        {/* After submitting, the HOD waits on Quality; once accepted, their part is done. */}
+        {myCapaSubmitted && (
+          <Notice tone="info">
+            Your department’s CAPA has been submitted and is with Quality for review. You’ll be notified if it’s sent back for any changes.
+          </Notice>
+        )}
+        {myCapaAccepted && status !== 'CLOSED' && (
+          <Notice tone="success">
+            Quality has accepted your department’s CAPA. Nothing further is needed from your department — the incident will close once every involved department is accepted.
+          </Notice>
+        )}
 
         {/* Quality's comparison of every involved department's investigation and CAPA */}
         {canReviewComparison && INVESTIGATION_STAGES.includes(status) && (
-          <DepartmentComparisonSection incident={incident} capas={capas} />
+          <DepartmentComparisonSection incident={incident} capas={capas} departmentProgress={departmentProgress} />
         )}
 
-        {/* Quality's decision, after seeing the investigation, CAPA and comparison above */}
-        {actions.includes('REVIEW_ACCEPT') && <QualityReviewPanel incident={incident} capas={capas} />}
+        {/* Quality's decision: accept/return each department, then the final close once all are accepted */}
+        {actions.includes('REVIEW_ACCEPT') && (
+          <QualityReviewPanel
+            incident={incident}
+            capas={capas}
+            departmentProgress={departmentProgress}
+            anyUnderReview={anyUnderReview}
+            allDepartmentsAccepted={allDepartmentsAccepted}
+          />
+        )}
 
         <HistorySection incident={incident} />
       </div>

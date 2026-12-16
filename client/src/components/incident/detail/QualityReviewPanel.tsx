@@ -15,20 +15,131 @@ interface RcaHeadOption {
   employeeId?: string;
 }
 
-/**
- * Quality's review panel:
- * - If satisfied / okay: close the incident with closure remarks.
- * - If not satisfied: ask for an RCA — assign an RCA Head and schedule the meeting with the
- *   involved HODs right here. The RCA Head only investigates and hands their findings to Quality
- *   outside the system; Quality uploads the report afterward (see WorkflowPanels.tsx's
- *   RcaMeetingPanel) and closes the incident the normal way.
- * - Or send back to HOD for CAPA rework — for a single department here; for a multi-department
- *   incident, each department is returned individually from its own card in the comparison above
- *   (see DepartmentComparisonSection.tsx), not from this panel.
- */
-export default function QualityReviewPanel({ incident, capas }: { incident: any; capas: any[] }) {
+const STAGE_META: Record<string, { label: string; classes: string }> = {
+  INVESTIGATING: { label: 'Investigating', classes: 'bg-sky-50 text-sky-700 border-sky-200' },
+  CAPA: { label: 'Writing CAPA', classes: 'bg-amber-50 text-amber-700 border-amber-200' },
+  UNDER_REVIEW: { label: 'Awaiting your review', classes: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  RETURNED: { label: 'Sent back for rework', classes: 'bg-red-50 text-red-700 border-red-200' },
+  ACCEPTED: { label: 'Accepted', classes: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+};
+
+/** One department awaiting Quality's review — accept its CAPA, or send it back to the HOD for rework. */
+function DepartmentReviewCard({ incident, dept, capas }: { incident: any; dept: any; capas: any[] }) {
   const { run, busy, error } = useAction(incident._id);
-  const [reviewMode, setReviewMode] = useState<'CLOSE' | 'REQUEST_RCA' | 'RETURN_HOD'>('CLOSE');
+  const [mode, setMode] = useState<'none' | 'accept' | 'return'>('none');
+  const [remarks, setRemarks] = useState('');
+
+  const deptCapas = capas.filter((c) => idOf(c.ownerDepartmentId) === dept.departmentId);
+  const ca = deptCapas.find((c) => c.type === 'CORRECTIVE');
+  const pa = deptCapas.find((c) => c.type === 'PREVENTIVE');
+  const review = (incident.departmentReviews || []).find((r: any) => idOf(r.departmentId) === dept.departmentId);
+
+  const post = (decision: 'ACCEPT_DEPT' | 'RETURN') =>
+    run(() =>
+      api.post(`/incidents/${incident._id}/review`, { decision, remarks: remarks.trim(), departmentIds: [dept.departmentId] })
+    ).then((ok) => {
+      if (ok) {
+        setMode('none');
+        setRemarks('');
+      }
+    });
+
+  return (
+    <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[13.5px] font-bold text-clinicalText-primary">{dept.name || 'Department'}</span>
+        <span className="text-[11px] font-bold uppercase px-2 py-0.5 rounded-full border bg-indigo-50 text-indigo-700 border-indigo-200">
+          Awaiting review
+        </span>
+      </div>
+      {review?.summary && (
+        <p className="text-[12.5px] text-clinicalText-secondary">
+          <strong>HOD’s summary:</strong> {review.summary}
+        </p>
+      )}
+      <div className="space-y-1.5">
+        <div className="p-2 rounded-lg bg-white border border-clinicalBorder">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-blue-800 mb-0.5">Corrective action</div>
+          <p className="text-[12.5px] text-clinicalText-primary whitespace-pre-wrap">{ca?.action || '—'}</p>
+        </div>
+        <div className="p-2 rounded-lg bg-white border border-clinicalBorder">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-purple-800 mb-0.5">Preventive action</div>
+          <p className="text-[12.5px] text-clinicalText-primary whitespace-pre-wrap">{pa?.action || '—'}</p>
+        </div>
+      </div>
+
+      {mode === 'none' ? (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="success" busy={busy} onClick={() => setMode('accept')} className="!px-2.5 !py-1 text-[12.5px]">
+            <CheckCircle2 className="w-4 h-4" /> Accept this department
+          </Button>
+          <Button variant="danger" busy={busy} onClick={() => setMode('return')} className="!px-2.5 !py-1 text-[12.5px]">
+            <Undo2 className="w-4 h-4" /> Send back to HOD
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <textarea
+            rows={2}
+            value={remarks}
+            onChange={(e) => setRemarks(e.target.value)}
+            placeholder={mode === 'accept' ? 'Remarks on accepting this department’s CAPA...' : `Why does ${dept.name || 'this department'} need to rework this...`}
+            className={`${inputClass} text-[13px]`}
+          />
+          <div className="flex items-center gap-2">
+            <Button
+              variant={mode === 'accept' ? 'success' : 'danger'}
+              busy={busy}
+              disabled={!remarks.trim()}
+              onClick={() => post(mode === 'accept' ? 'ACCEPT_DEPT' : 'RETURN')}
+              className="!px-2.5 !py-1 text-[12.5px]"
+            >
+              {mode === 'accept' ? <CheckCircle2 className="w-4 h-4" /> : <Undo2 className="w-4 h-4" />}
+              {mode === 'accept' ? 'Confirm accept' : 'Send back'}
+            </Button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('none');
+                setRemarks('');
+              }}
+              className="text-[12.5px] font-semibold text-clinicalText-secondary hover:text-clinicalText-primary cursor-pointer"
+            >
+              Cancel
+            </button>
+          </div>
+          {error && <p className="text-[12.5px] text-red-700">{error}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Quality's review panel, per department:
+ * - Each department awaiting review is accepted or sent back to its HOD for rework, on its own.
+ * - Once every involved department is accepted, Quality closes the whole incident with the one
+ *   incident-wide closure summary and risk rating.
+ * - At any point Quality can ask for an RCA instead — assign an RCA Head and schedule the meeting.
+ *   The RCA Head investigates and hands findings to Quality, who uploads the report (see
+ *   WorkflowPanels.tsx's RcaMeetingPanel) and then closes the incident the normal way.
+ */
+export default function QualityReviewPanel({
+  incident,
+  capas,
+  departmentProgress,
+  anyUnderReview,
+  allDepartmentsAccepted,
+}: {
+  incident: any;
+  capas: any[];
+  departmentProgress: any[];
+  anyUnderReview: boolean;
+  allDepartmentsAccepted: boolean;
+}) {
+  const { run, busy, error } = useAction(incident._id);
+  const [reviewMode, setReviewMode] = useState<'CLOSE' | 'REQUEST_RCA'>('CLOSE');
+  const underReviewDepts = (departmentProgress || []).filter((p) => p.stage === 'UNDER_REVIEW');
   const [remarks, setRemarks] = useState('');
   const [riskLikelihood, setRiskLikelihood] = useState('');
   const [riskSeverity, setRiskSeverity] = useState('');
@@ -43,9 +154,8 @@ export default function QualityReviewPanel({ incident, capas }: { incident: any;
   const [extraHodIds, setExtraHodIds] = useState<string[]>([]);
   const [extraIntimationIds, setExtraIntimationIds] = useState<string[]>([]);
 
-  const multiDept = (incident.notifiedDepartmentIds?.length || 0) > 0;
-  // An RCA meeting already happened for this review cycle — asking for another, or sending it
-  // back to the HOD, doesn't apply anymore; only closing (or re-requesting later if needed) does.
+  // An RCA meeting already happened for this review cycle — asking for another doesn't apply anymore;
+  // only closing (or re-requesting later if needed) does.
   const hasRcaReport = Boolean(incident.rcaSubmittedAt);
 
   useEffect(() => {
@@ -95,14 +205,6 @@ export default function QualityReviewPanel({ incident, capas }: { incident: any;
       })
     );
 
-  const submitReturnHod = () =>
-    run(() =>
-      api.post(`/incidents/${incident._id}/review`, {
-        decision: 'RETURN',
-        remarks,
-      })
-    );
-
   const meetingScheduled = Boolean(meetingDate && meetingTime && meetingLocation.trim());
 
   const submitRequestRca = () =>
@@ -118,11 +220,30 @@ export default function QualityReviewPanel({ incident, capas }: { incident: any;
 
   return (
     <Card title="Quality review" icon={ClipboardCheck} tone="action">
-      {incident.closureSubmission && (
-        <Notice>
-          <strong>HOD's closure summary{incident.closureSubmission.by?.name ? ` (${incident.closureSubmission.by.name})` : ''}:</strong>{' '}
-          {incident.closureSubmission.summary}
-        </Notice>
+      {/* Progress across every involved department's lane */}
+      {departmentProgress.length > 1 && (
+        <div className="flex flex-wrap gap-1.5">
+          {departmentProgress.map((p) => {
+            const meta = STAGE_META[p.stage] || STAGE_META.INVESTIGATING;
+            return (
+              <span key={p.departmentId} className={`text-[11.5px] font-semibold px-2 py-0.5 rounded-full border ${meta.classes}`}>
+                {p.name || 'Department'}: {meta.label}
+              </span>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Review each department awaiting review, on its own */}
+      {underReviewDepts.length > 0 && (
+        <div className="space-y-2.5">
+          <label className={labelClass}>
+            {underReviewDepts.length === 1 ? 'Department awaiting your review' : 'Departments awaiting your review'}
+          </label>
+          {underReviewDepts.map((dept) => (
+            <DepartmentReviewCard key={dept.departmentId} incident={incident} dept={dept} capas={capas} />
+          ))}
+        </div>
       )}
 
       {incident.rcaSubmittedAt && (
@@ -147,8 +268,8 @@ export default function QualityReviewPanel({ incident, capas }: { incident: any;
         <p className="text-[12.5px] text-clinicalText-secondary">An RCA meeting was already held for this review.</p>
       ) : (
         <div className="space-y-1.5">
-          <label className={labelClass}>Review assessment</label>
-          <div className={`grid grid-cols-1 gap-2.5 ${multiDept ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
+          <label className={labelClass}>Finalise this incident</label>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <button
               type="button"
               onClick={() => setReviewMode('CLOSE')}
@@ -161,11 +282,11 @@ export default function QualityReviewPanel({ incident, capas }: { incident: any;
               <div className="flex items-center gap-2 font-bold text-xs">
                 <CheckCircle2 className={`w-4 h-4 ${reviewMode === 'CLOSE' ? 'text-emerald-600' : 'text-slate-400'}`} />
                 <span className={reviewMode === 'CLOSE' ? 'text-emerald-900' : 'text-clinicalText-primary'}>
-                  Satisfied — Close Incident
+                  Close incident
                 </span>
               </div>
               <p className="text-[11.5px] leading-tight text-clinicalText-secondary">
-                Investigation & actions are okay. Close with final remarks.
+                Record the risk rating and closure summary. Available once every department is accepted.
               </p>
             </button>
 
@@ -181,46 +302,29 @@ export default function QualityReviewPanel({ incident, capas }: { incident: any;
               <div className="flex items-center gap-2 font-bold text-xs">
                 <GitBranch className={`w-4 h-4 ${reviewMode === 'REQUEST_RCA' ? 'text-purple-600' : 'text-slate-400'}`} />
                 <span className={reviewMode === 'REQUEST_RCA' ? 'text-purple-900' : 'text-clinicalText-primary'}>
-                  Not Satisfied — Ask for RCA
+                  Ask for RCA
                 </span>
               </div>
               <p className="text-[11.5px] leading-tight text-clinicalText-secondary">
                 Schedule a meeting and assign an RCA Head to investigate.
               </p>
             </button>
-
-            {!multiDept && (
-              <button
-                type="button"
-                onClick={() => setReviewMode('RETURN_HOD')}
-                className={`p-3 rounded-xl border text-left cursor-pointer transition flex flex-col gap-1 ${
-                  reviewMode === 'RETURN_HOD'
-                    ? 'bg-red-50/80 border-red-500 ring-2 ring-red-500/20 text-red-950'
-                    : 'bg-white hover:bg-slate-50 border-clinicalBorder text-clinicalText-secondary'
-                }`}
-              >
-                <div className="flex items-center gap-2 font-bold text-xs">
-                  <Undo2 className={`w-4 h-4 ${reviewMode === 'RETURN_HOD' ? 'text-red-600' : 'text-slate-400'}`} />
-                  <span className={reviewMode === 'RETURN_HOD' ? 'text-red-900' : 'text-clinicalText-primary'}>
-                    Return to HOD
-                  </span>
-                </div>
-                <p className="text-[11.5px] leading-tight text-clinicalText-secondary">
-                  Corrective actions need revision by the department HOD.
-                </p>
-              </button>
-            )}
           </div>
-          {multiDept && (
+          {anyUnderReview && (
             <p className="text-[12px] text-clinicalText-secondary">
-              To send a specific department back for rework, use "Return to HOD" on that department's card in the comparison above.
+              Accept or send back each department awaiting review above before closing the incident.
             </p>
           )}
         </div>
       )}
 
-      {/* MODE 1: SATISFIED -> CLOSE */}
-      {reviewMode === 'CLOSE' && (
+      {/* MODE 1: CLOSE — only once every involved department's CAPA is accepted */}
+      {reviewMode === 'CLOSE' && !allDepartmentsAccepted && (
+        <Notice tone="info">
+          The incident can be closed once every involved department’s CAPA has been accepted above.
+        </Notice>
+      )}
+      {reviewMode === 'CLOSE' && allDepartmentsAccepted && (
         <div className="space-y-4 pt-1">
           <div>
             <label className={labelClass}>Closure remarks *</label>
@@ -445,31 +549,6 @@ export default function QualityReviewPanel({ incident, capas }: { incident: any;
               className="bg-purple-700 hover:bg-purple-800 text-white"
             >
               <GitBranch className="w-4 h-4" /> Request RCA & Schedule Meeting
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* MODE 3: RETURN TO HOD (single-department incidents only — see note above for multi-department) */}
-      {reviewMode === 'RETURN_HOD' && !multiDept && (
-        <div className="space-y-4 pt-1">
-          <div>
-            <label className={labelClass}>Remarks for the HOD *</label>
-            <textarea
-              rows={3}
-              value={remarks}
-              onChange={(e) => setRemarks(e.target.value)}
-              placeholder="Explain why the report is returned and what corrections are required from the department..."
-              className={inputClass}
-            />
-            <p className="mt-1 text-[12.5px] text-clinicalText-secondary">
-              The incident will be returned to the responsible department's HOD with these remarks.
-            </p>
-          </div>
-
-          <div className="pt-1">
-            <Button variant="danger" busy={busy} disabled={!remarks.trim()} onClick={submitReturnHod}>
-              <Undo2 className="w-4 h-4" /> Send back to HOD
             </Button>
           </div>
         </div>
