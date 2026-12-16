@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { Capa, CapaStatus } from './capa.model.js';
+import { Investigation } from '../investigations/investigation.model.js';
 import { RootCauseAnalysis } from '../rca/rca.model.js';
 import { AppError } from '../../common/errors/appError.js';
 import { sendSuccess } from '../../common/helpers/response.js';
@@ -39,16 +40,33 @@ const capaDoneSchema = z.object({
   evidence: z.array(z.string()).optional(),
 });
 
-/** Loads a CAPA the current HOD may change: their department's incident, in CAPA_IN_PROGRESS, CAPA still OPEN. */
+/**
+ * Each department works independently: a department may write and edit its CAPA as soon as its OWN
+ * investigation is complete, without waiting on the other involved departments. The incident stays
+ * UNDER_INVESTIGATION until every department has finished investigating (then it moves to
+ * CAPA_IN_PROGRESS), so both of those stages are valid CAPA-writing windows for a department that
+ * has already completed its own investigation. Once the incident is submitted for review or closed,
+ * CAPA editing stops.
+ */
+const CAPA_WORK_STATUSES = ['UNDER_INVESTIGATION', 'CAPA_IN_PROGRESS'];
+const assertDeptMayWriteCapa = async (incident: any, departmentId: unknown, verb: string): Promise<void> => {
+  if (!CAPA_WORK_STATUSES.includes(incident.status)) {
+    throw AppError.conflict(`CAPA actions cannot be ${verb} while the incident is ${incident.status}`);
+  }
+  const investigation = await Investigation.findOne({ incidentId: incident._id, departmentId });
+  if (investigation?.status !== 'COMPLETED') {
+    throw AppError.conflict("Complete your department's investigation before writing its CAPA");
+  }
+};
+
+/** Loads a CAPA the current HOD may change: their department's incident, their investigation complete, CAPA still OPEN. */
 const loadOpenCapaForWork = async (req: Request, verb: string) => {
   const capa = await Capa.findById(req.params.id);
   if (!capa) {
     throw AppError.notFound('CAPA record not found');
   }
   const incident = await loadIncidentForWork(req, capa.incidentId.toString());
-  if (incident.status !== 'CAPA_IN_PROGRESS') {
-    throw AppError.conflict(`CAPA actions cannot be ${verb} while the incident is ${incident.status}`);
-  }
+  await assertDeptMayWriteCapa(incident, capa.ownerDepartmentId, verb);
   if (capa.status !== 'OPEN') {
     throw AppError.conflict(`A CAPA in status ${capa.status} cannot be ${verb}`);
   }
@@ -56,16 +74,12 @@ const loadOpenCapaForWork = async (req: Request, verb: string) => {
 };
 
 
-/** HOD of the responsible department writes CAPA action(s) while the incident is in CAPA_IN_PROGRESS. */
+/** HOD of the responsible department writes CAPA action(s) once its own investigation is complete. */
 export const createCapa = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { incidentId } = req.params;
     const incident = await loadIncidentForWork(req, incidentId as string);
-    if (incident.status !== 'CAPA_IN_PROGRESS') {
-      throw AppError.conflict(
-        `CAPA actions can be added once the investigation is complete; the incident is ${incident.status}`
-      );
-    }
+    await assertDeptMayWriteCapa(incident, req.user!.departmentId || incident.departmentId, 'added');
 
     const body = req.body;
     let itemsToCreate: Array<{

@@ -24,7 +24,8 @@ const evidenceOf = (capas: any[]): any[] => {
 /**
  * CAPA section: each involved department's HOD fills in their own Corrective Action (CA) and
  * Preventive Action (PA) — other departments' CAPAs are left for Quality's comparison view.
- * Editable during CAPA_IN_PROGRESS stage; shown read-only with Edit button once saved.
+ * Editable once this department's own investigation is complete (independent of the other involved
+ * departments); shown read-only with an Edit button once saved.
  */
 export default function CapaSection({
   incident,

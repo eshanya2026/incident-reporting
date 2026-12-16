@@ -72,7 +72,9 @@ export default function IncidentDetailPage() {
   const capasQuery = useQuery({
     queryKey: ['capas', id],
     queryFn: () => api.get(`/incidents/${id}/capas`),
-    enabled: Boolean(incident) && hasPermission(user, 'capa.read') && CAPA_STAGES.includes(status),
+    // Fetched from UNDER_INVESTIGATION onward: a department that has completed its own investigation
+    // can write its CAPA before the whole incident reaches the CAPA stage (see capaEditable below).
+    enabled: Boolean(incident) && hasPermission(user, 'capa.read') && INVESTIGATION_STAGES.includes(status),
   });
 
   const back = () => (window.history.length > 1 ? navigate(-1) : navigate(homePath(user)));
@@ -123,7 +125,13 @@ export default function IncidentDetailPage() {
   // investigation and CAPA (see incidentAccess.ts canWorkOnIncident on the server).
   const canWorkIncident = hasPermission(user, 'investigation.write') && isWorkingDepartment(user, incident);
   const workEditable = canWorkIncident && ['UNDER_INVESTIGATION', 'CAPA_IN_PROGRESS'].includes(status);
-  const capaEditable = canWorkIncident && status === 'CAPA_IN_PROGRESS';
+  // Each department works independently: its CAPA opens as soon as its OWN investigation is complete,
+  // regardless of whether the other involved departments have finished theirs. The incident itself
+  // only moves to CAPA_IN_PROGRESS once every department has completed, but this department shouldn't
+  // have to wait on the others to write its CAPA.
+  const myInvestigationDone = (investigation as any)?.status === 'COMPLETED';
+  const capaEditable =
+    canWorkIncident && myInvestigationDone && ['UNDER_INVESTIGATION', 'CAPA_IN_PROGRESS'].includes(status);
 
   const isRcaRequested = status === 'RCA_REQUESTED';
   // Quality scheduled the meeting and uploads its report; the RCA Head just views the meeting
@@ -333,8 +341,10 @@ export default function IncidentDetailPage() {
         {/* Investigation findings */}
         <InvestigationSection incident={incident} investigation={investigation} rca={rca} editable={workEditable} />
 
-        {/* CAPA actions */}
-        {CAPA_STAGES.includes(status) && hasPermission(user, 'capa.read') && (
+        {/* CAPA actions — shown to a working department once its own investigation is complete
+            (independent of the others), and to Quality reviewers once the incident reaches a CAPA stage. */}
+        {hasPermission(user, 'capa.read') &&
+          (CAPA_STAGES.includes(status) || (myInvestigationDone && INVESTIGATION_STAGES.includes(status))) && (
           <CapaSection incident={incident} capas={capas} editable={capaEditable} loading={capasQuery.isLoading} />
         )}
         {showSubmit && <SubmitClosurePanel incident={incident} investigation={investigation} rca={rca} capas={capas} />}
