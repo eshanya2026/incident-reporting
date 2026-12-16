@@ -315,14 +315,35 @@ export default function WhatsappDeliveryPage() {
     }
   };
 
-  const resend = async (m: any) => {
+  // "Send again" opens a small dialog pre-filled with the recipient's number, which can be changed
+  // for this one send (e.g. they are temporarily on another phone). A changed number is NOT saved to
+  // their profile — it is used only for this resend.
+  const [resendTarget, setResendTarget] = useState<any | null>(null);
+  const [resendNumber, setResendNumber] = useState('');
+  const [resending, setResending] = useState(false);
+
+  const openResend = (m: any) => {
+    setResendTarget(m);
+    setResendNumber(m.to ? `+${m.to}` : '');
+  };
+
+  const submitResend = async () => {
+    if (!resendTarget) return;
+    const typed = resendNumber.trim();
+    const original = resendTarget.to ? `+${resendTarget.to}` : '';
+    // Only send a number override when it actually differs from the recipient's current number.
+    const number = typed && typed !== original ? typed : undefined;
+    setResending(true);
     try {
-      const res: any = await api.post(`/whatsapp-delivery/messages/${m.resendId || m._id}/resend`);
+      const res: any = await api.post(`/whatsapp-delivery/messages/${resendTarget.resendId || resendTarget._id}/resend`, number ? { number } : {});
       toast.success(res?.message || 'Sent again');
+      setResendTarget(null);
       void queryClient.invalidateQueries({ queryKey: ['wa-messages'] });
       void queryClient.invalidateQueries({ queryKey: ['wa-summary'] });
     } catch (err: any) {
       toast.error(errorMessage(err, 'Could not send again'));
+    } finally {
+      setResending(false);
     }
   };
 
@@ -693,7 +714,7 @@ export default function WhatsappDeliveryPage() {
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              void resend(m);
+                              openResend(m);
                             }}
                             className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer whitespace-nowrap"
                           >
@@ -756,6 +777,63 @@ export default function WhatsappDeliveryPage() {
           </div>
         )}
       </div>
+
+      {/* Send again — confirm or change the number for this one send (never saved to the profile) */}
+      {resendTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={() => !resending && setResendTarget(null)}>
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-slate-200 p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start gap-3">
+              <span className="shrink-0 w-9 h-9 rounded-xl bg-[#5C1A22]/10 flex items-center justify-center">
+                <RotateCcw className="w-4 h-4 text-[#5C1A22]" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-slate-900">Send this message again</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {NOTIFICATION_LABELS[resendTarget.notificationKey] || resendTarget.notificationKey}
+                  {resendTarget.recipient?.name ? ` · ${resendTarget.recipient.name}` : ''}
+                  {resendTarget.incidentNumber ? ` · ${resendTarget.incidentNumber}` : ''}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">WhatsApp number</label>
+              <input
+                type="tel"
+                autoFocus
+                value={resendNumber}
+                onChange={(e) => setResendNumber(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && !resending && void submitResend()}
+                placeholder="+91 98765 43210"
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-[#7A2430] focus:ring-1 focus:ring-[#7A2430]"
+              />
+              <p className="text-xs text-slate-500 mt-1.5">
+                Pre-filled with the recipient's number. You can send to a different number just this once — it <span className="font-semibold">won't change their saved profile</span>.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setResendTarget(null)}
+                disabled={resending}
+                className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void submitResend()}
+                disabled={resending || !resendNumber.trim()}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-[#5C1A22] hover:bg-[#4a141b] cursor-pointer disabled:opacity-60"
+              >
+                {resending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                Send again
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { WhatsappMessage, WhatsappStatus, STATUS_RANK, WHATSAPP_STATUSES } from './whatsappMessage.model.js';
-import { sendWhatsappTemplateChecked, whatsappEnabled } from './whatsapp.js';
+import { sendWhatsappTemplateChecked, toWhatsappId, whatsappEnabled } from './whatsapp.js';
 import { getWhatsappProvider, PROVIDER_MODES, setWhatsappProvider } from './whatsappProvider.js';
 import { wahaConfigured } from './whatsappWaha.js';
 import { codeInUrl, createShortLink, deviceLabel } from '../links/shortLink.service.js';
@@ -361,7 +361,9 @@ const shapeMessage = (m: any) => ({
   provider: m.provider ?? 'wati',
   preview: m.preview,
   history: m.history,
-  canResend: ['FAILED'].includes(m.status) && m.kind === 'template' && (m.params || []).length > 0,
+  // Any composed template message can be sent again (to the same or a one-off number). A SKIPPED
+  // message was never built (no params), so there is nothing to resend.
+  canResend: m.kind === 'template' && (m.params || []).length > 0 && Boolean(m.templateName),
   resendOf: m.resendOf ? String(m.resendOf) : null,
   link: m.linkCode
     ? {
@@ -461,8 +463,8 @@ export const getDeliveryMessages = async (req: Request, res: Response, next: Nex
           : null,
         latestAt: g.latestAt,
         attemptCount: g.attempts,
-        // Send again only when nothing got through; it resends the latest failed attempt
-        canResend: g.bestStatus === 'FAILED' && shapeMessage(latest).canResend,
+        // Send again is available on every composed message; it resends the latest attempt
+        canResend: shapeMessage(latest).canResend,
         resendId: String(latest._id),
         attempts: [...attempts].sort((a: any, b: any) => +new Date(b.createdAt) - +new Date(a.createdAt)).map(shapeMessage),
       };
@@ -488,18 +490,35 @@ export const exportDeliveryMessages = async (req: Request, res: Response, next: 
   }
 };
 
-/** POST /whatsapp-delivery/messages/:id/resend — sends a failed message again, to the person's current number. */
+/**
+ * POST /whatsapp-delivery/messages/:id/resend — sends a composed message again. By default it goes
+ * to the person's current profile number; an optional `number` in the body sends it to a one-off
+ * number instead (e.g. the person is temporarily on a different phone). A one-off number is used for
+ * this send only — it is never written back to the person's profile (master data).
+ */
+const resendSchema = z.object({ number: z.string().trim().max(20).optional() });
 export const resendMessage = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
+    const { number: overrideRaw } = resendSchema.parse(req.body ?? {});
     const msg = await WhatsappMessage.findById(oid(req.params.id as string));
     if (!msg) throw AppError.notFound('Message not found');
-    if (msg.status !== 'FAILED' || msg.kind !== 'template' || !msg.params.length || !msg.templateName) {
-      throw AppError.badRequest('Only failed template messages can be sent again');
+    if (msg.kind !== 'template' || !msg.params.length || !msg.templateName) {
+      throw AppError.badRequest('This message has no template content to send again');
     }
     if (!whatsappEnabled()) throw AppError.badRequest('WhatsApp sending is switched off on this server');
     const user = msg.recipientUserId ? await User.findById(msg.recipientUserId).select('whatsappNumber status name') : null;
-    const number = user?.whatsappNumber || msg.to;
-    if (!number) throw AppError.badRequest('This person has no WhatsApp number on their profile');
+    // A typed one-off number wins; otherwise fall back to the profile number, then the original.
+    // We never save the one-off number to the user's profile.
+    let number: string | undefined;
+    if (overrideRaw) {
+      number = toWhatsappId(overrideRaw);
+      if (number.replace(/\D/g, '').length < 10) {
+        throw AppError.badRequest('Enter a valid WhatsApp number (at least 10 digits, with country code).');
+      }
+    } else {
+      number = user?.whatsappNumber || msg.to;
+    }
+    if (!number) throw AppError.badRequest('This person has no WhatsApp number — enter one to send to.');
     // A fresh tracked link for the resend (to the same page), so its taps are counted on it
     const params = [...msg.params];
     let linkCode: string | undefined;
@@ -521,7 +540,8 @@ export const resendMessage = async (req: Request, res: Response, next: NextFunct
       resendOf: String(msg._id),
     });
     if (!result.ok) throw AppError.badRequest(`WATI did not accept the message: ${result.error}`);
-    sendSuccess(res, { messageId: result.messageId }, `Sent again to ${msg.recipientName || `+${number}`}`);
+    const who = overrideRaw ? `${msg.recipientName ? `${msg.recipientName} on ` : ''}+${number}` : msg.recipientName || `+${number}`;
+    sendSuccess(res, { messageId: result.messageId }, `Sent again to ${who}`);
   } catch (error) {
     next(error);
   }
