@@ -20,7 +20,7 @@ import { IncidentCategory } from '../categories/category.model.js';
 import { User } from '../users/user.model.js';
 import { AuditLog } from '../audit/audit.model.js';
 import { recordAuditLog } from '../audit/audit.service.js';
-import { notifyWorkflowEvent } from '../notifications/workflowNotifications.js';
+import { notifyWorkflowEvent, notifyNewIncidentAlertUsers } from '../notifications/workflowNotifications.js';
 import { sendIncidentOwnerAlert } from '../notifications/incidentAlert.js';
 import { AppError } from '../../common/errors/appError.js';
 import { JwtPayload } from '../auth/auth.utils.js';
@@ -450,6 +450,9 @@ export class IncidentWorkflowService {
     // Private owner alert (backend only, never recorded or shown in the app). Fire-and-forget so the
     // WAHA send queue can never delay the reporter's response; the function swallows its own errors.
     void sendIncidentOwnerAlert(incident);
+    // Recorded WATI alert to the hand-picked people (Admin → Master → Alert recipients). Shows on the
+    // WhatsApp Delivery screen. Fire-and-forget; the function swallows its own errors.
+    void notifyNewIncidentAlertUsers(incident);
   }
 
   /** Workflow actions this user can attempt on the incident right now (gates are checked on submit). */

@@ -24,6 +24,7 @@ import dashboardRoutes from './modules/dashboard/dashboard.routes.js';
 import reportRoutes from './modules/reports/report.routes.js';
 import insightRoutes from './modules/insights/insight.routes.js';
 import whatsappTemplateRoutes from './modules/notifications/whatsappTemplate.routes.js';
+import alertRecipientRoutes from './modules/notifications/alertRecipients.routes.js';
 import auditLogRoutes from './modules/audit/auditLog.routes.js';
 import whatsappDeliveryRoutes, { whatsappWebhookRouter } from './modules/notifications/whatsappDelivery.routes.js';
 import { shortLinkApiRouter, shortLinkRedirectRouter } from './modules/links/shortLink.controller.js';
@@ -102,6 +103,7 @@ app.use('/api/v1/dashboard', dashboardRoutes);
 app.use('/api/v1/reports', reportRoutes);
 app.use('/api/v1/insights', insightRoutes);
 app.use('/api/v1/whatsapp-templates', whatsappTemplateRoutes);
+app.use('/api/v1/alert-recipients', alertRecipientRoutes);
 
 // Global Error Handler Middleware
 app.use(errorHandler);

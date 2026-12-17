@@ -9,6 +9,7 @@ import { renderMessage, sessionMessageText, singleLine, templateDefinition, Temp
 import { loadTemplate } from './whatsappTemplate.service.js';
 import { User } from '../users/user.model.js';
 import { Department } from '../departments/department.model.js';
+import { NotificationSetting, NEW_INCIDENT_ALERT_KEY } from './notificationSetting.model.js';
 import { RcaMeeting } from '../rca/rcaMeeting.model.js';
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
@@ -364,6 +365,49 @@ const notifyIntimatedUsersByWhatsapp = async (
     members.map((m) => ({ userId: m._id, whatsappNumber: m.whatsappNumber, name: m.name })),
     { leadDepartment: leadDeptName }
   );
+};
+
+/**
+ * WhatsApps the hand-picked people (Admin → Master → Alert recipients) whenever a new incident is
+ * reported. Chosen purely by username — no role logic. Goes through the recorded WATI pipeline, so
+ * every send shows on the WhatsApp Delivery screen; a recipient with no WhatsApp number is recorded
+ * as "Not sent" there (and can be resent to a one-off number). Best-effort: never throws, so it can
+ * never block or slow down reporting an incident.
+ */
+export const notifyNewIncidentAlertUsers = async (incident: IIncident): Promise<void> => {
+  try {
+    if (!whatsappEnabled()) return;
+
+    const setting = await NotificationSetting.findOne({ key: NEW_INCIDENT_ALERT_KEY }).select('userIds').lean();
+    const ids = setting?.userIds ?? [];
+    if (!ids.length) return;
+
+    const users = await User.find({ _id: { $in: ids }, status: 'ACTIVE' }).select('name whatsappNumber');
+    if (!users.length) return;
+
+    const [dept, reporter] = await Promise.all([
+      incident.occurredInDepartmentId ? Department.findById(incident.occurredInDepartmentId).select('name') : null,
+      incident.reportedBy ? User.findById(incident.reportedBy).select('name') : null,
+    ]);
+    const when = new Date(incident.incidentDateTime || Date.now()).toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+
+    await sendTemplated(
+      'NEW_INCIDENT_ALERT',
+      incident,
+      users.map((u) => ({ userId: u._id, whatsappNumber: u.whatsappNumber, name: u.name })),
+      { department: dept?.name, reporter: (reporter as any)?.name, when }
+    );
+  } catch (error) {
+    logger.error({ err: error, incidentNumber: incident.incidentNumber }, 'New-incident alert to picked users failed');
+  }
 };
 
 const idSet = (ids: Array<mongoose.Types.ObjectId | string | undefined | null>): string[] => [...new Set(ids.filter(Boolean).map(String))];

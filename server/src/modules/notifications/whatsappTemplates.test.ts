@@ -50,6 +50,28 @@ describe('WhatsApp message rendering', () => {
     expect(text).toContain('https://x/incidents/1');
   });
 
+  it('renders the new-incident alert with its detail lines, dropping any that are blank', () => {
+    const alert = templateDefinition('NEW_INCIDENT_ALERT')!;
+    const r = renderMessage(alert.defaults, {
+      incident: 'INC-2026-000045 "Needle-stick injury"',
+      severity: 'Minor Harm (Level 2)',
+      department: 'Emergency',
+      reporter: 'Nurse Mary',
+      when: '05 Nov 2026, 11:00 am',
+    });
+    expect(r.content).toBe(
+      '*New Incident Reported* | A new safety incident has been reported. Please review it. | Incident: INC-2026-000045 "Needle-stick injury" | Severity: Minor Harm (Level 2) | Department: Emergency | Reported by: Nurse Mary | When: 05 Nov 2026, 11:00 am'
+    );
+    // A missing department line is left out rather than sent as "Department:".
+    const r2 = renderMessage(alert.defaults, {
+      incident: 'INC-2026-000045 "x"',
+      severity: 'Minor Harm (Level 2)',
+      reporter: 'Nurse Mary',
+      when: '05 Nov 2026, 11:00 am',
+    });
+    expect(r2.content).not.toContain('Department:');
+  });
+
   it('builds a readable multi-line session fallback', () => {
     const r = renderMessage(hod.defaults, values);
     expect(sessionMessageText(r, 'L')).toBe(`*New Incident Assigned*\n${r.message}\n${r.details.join('\n')}\n\nOpen: L`);

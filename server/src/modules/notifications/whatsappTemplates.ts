@@ -8,7 +8,7 @@
 // This file is pure: definitions, defaults, validation and rendering. Loading the saved wording
 // lives in whatsappTemplate.service.ts.
 
-export type WhatsappTemplateKey = 'HOD_ASSIGNED' | 'REPORTER_INFO_REQUEST' | 'INVOLVED_DEPARTMENT' | 'INTIMATED' | 'CAPA_RETURNED' | 'RCA_MEETING_SCHEDULED' | 'INCIDENT_CLOSED';
+export type WhatsappTemplateKey = 'NEW_INCIDENT_ALERT' | 'HOD_ASSIGNED' | 'REPORTER_INFO_REQUEST' | 'INVOLVED_DEPARTMENT' | 'INTIMATED' | 'CAPA_RETURNED' | 'RCA_MEETING_SCHEDULED' | 'INCIDENT_CLOSED';
 
 export interface TemplateVariable {
   key: string;
@@ -40,6 +40,24 @@ const INCIDENT_VARS: TemplateVariable[] = [
 ];
 
 export const WHATSAPP_TEMPLATES: TemplateDefinition[] = [
+  {
+    key: 'NEW_INCIDENT_ALERT',
+    name: 'New incident reported (alert)',
+    sentTo: 'The people picked in Admin → Master → Alert recipients',
+    sentWhen: 'A new incident is reported',
+    sampleRecipient: 'Mr. Karthik',
+    variables: [
+      ...INCIDENT_VARS,
+      { key: 'department', label: 'Department where it occurred', sample: 'Emergency' },
+      { key: 'reporter', label: 'Who reported it', sample: 'Nurse Mary' },
+      { key: 'when', label: 'When it occurred', sample: '05 Nov 2026, 11:00 am' },
+    ],
+    defaults: {
+      title: 'New Incident Reported',
+      message: 'A new safety incident has been reported. Please review it.',
+      details: ['Incident: {incident}', 'Severity: {severity}', 'Department: {department}', 'Reported by: {reporter}', 'When: {when}'],
+    },
+  },
   {
     key: 'HOD_ASSIGNED',
     name: 'Incident assigned to HOD',

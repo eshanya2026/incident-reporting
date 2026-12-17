@@ -10,6 +10,7 @@ import { PageHeader } from '../components/ui/primitives';
 import { EmptyState, FilterBar, Pagination, SearchInput, TabBar, filterControlClass } from '../components/ui/listKit';
 import { WhatsappInput, isValidMobile, toLocalMobile } from '../components/ui/WhatsappInput';
 import { DepartmentHodDialog } from '../components/admin/DepartmentHodDialog';
+import { AlertRecipientsTab } from '../components/admin/AlertRecipientsTab';
 import { useAuthStore } from '../store/useAuthStore';
 import { hasPermission } from '../lib/rbac';
 
@@ -21,7 +22,8 @@ export default function AdminMasterPage() {
   const queryClient = useQueryClient();
   const me = useAuthStore((state) => state.user);
   const isSuperAdmin = hasPermission(me, 'admin.access_control');
-  const [activeTab, setActiveTab] = useState<'users' | 'departments' | 'wards' | 'categories'>('users');
+  const canManageAlerts = hasPermission(me, 'admin.whatsapp_templates');
+  const [activeTab, setActiveTab] = useState<'users' | 'departments' | 'wards' | 'categories' | 'alerts'>('users');
 
   // User form state (shared by create and edit; editingUser is null when creating)
   const [showUserModal, setShowUserModal] = useState(false);
@@ -611,11 +613,14 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
         active={activeTab}
         onChange={(key) => setActiveTab(key)}
         tabs={[
-          { key: 'users', label: 'User Directory', shortLabel: 'Users', count: usersMeta.total },
-          { key: 'departments', label: 'Departments', shortLabel: 'Depts', count: departments.length },
-          { key: 'wards', label: 'Wards', count: wards.length },
-          { key: 'categories', label: 'Categories', count: categories.length },
-        ] as const}
+          { key: 'users' as const, label: 'User Directory', shortLabel: 'Users', count: usersMeta.total },
+          { key: 'departments' as const, label: 'Departments', shortLabel: 'Depts', count: departments.length },
+          { key: 'wards' as const, label: 'Wards', count: wards.length },
+          { key: 'categories' as const, label: 'Categories', count: categories.length },
+          ...(canManageAlerts
+            ? [{ key: 'alerts' as const, label: 'Alert recipients', shortLabel: 'Alerts' }]
+            : []),
+        ]}
       />
 
       {/* Tab 1: Users */}
@@ -1170,6 +1175,9 @@ employeeId,name,email,username,departmentCode,roleCode,designation,phone
           </div>
         </div>
       )}
+
+      {/* Tab 5: Alert recipients */}
+      {activeTab === 'alerts' && canManageAlerts && <AlertRecipientsTab />}
 
       {/* User Create / Edit Modal */}
       {showUserModal && (
