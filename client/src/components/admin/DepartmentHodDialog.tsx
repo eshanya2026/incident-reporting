@@ -21,10 +21,13 @@ export function DepartmentHodDialog({
   department,
   mode,
   onClose,
+  onAssigned,
 }: {
   department: any;
   mode: 'change' | 'remove';
   onClose: () => void;
+  /** Called after an HOD is successfully set (change mode only), before the dialog closes. */
+  onAssigned?: () => void;
 }) {
   const queryClient = useQueryClient();
   const current = department.hodUserId;
@@ -69,6 +72,7 @@ export function DepartmentHodDialog({
       );
       queryClient.invalidateQueries({ queryKey: ['departments'] });
       queryClient.invalidateQueries({ queryKey: ['users'] });
+      if (mode === 'change') onAssigned?.();
       onClose();
     } catch (err: any) {
       toast.error(errorMessage(err, mode === 'remove' ? 'Removing HOD failed' : 'Changing HOD failed'));

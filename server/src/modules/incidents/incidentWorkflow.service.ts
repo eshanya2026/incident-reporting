@@ -218,6 +218,25 @@ export class IncidentWorkflowService {
         const notifiedDepartmentIds = (input.notifiedDepartmentIds || [])
           .filter((id) => id && id !== input.departmentId)
           .map((id) => new mongoose.Types.ObjectId(id));
+        // Every involved department co-works the incident (its own investigation, CAPA and review
+        // lane), so it must have an active HOD too — otherwise that lane is stuck with no one able
+        // to act. The lead department's HOD is already checked by the ASSIGN gate above.
+        if (notifiedDepartmentIds.length) {
+          const involved = await Department.find({ _id: { $in: notifiedDepartmentIds } }).select('name hodUserId');
+          const activeHods = await User.find({
+            _id: { $in: involved.map((d) => d.hodUserId).filter(Boolean) },
+            status: 'ACTIVE',
+          }).select('_id');
+          const activeHodIds = new Set(activeHods.map((u) => String(u._id)));
+          const missing = involved.filter((d) => !d.hodUserId || !activeHodIds.has(String(d.hodUserId)));
+          if (missing.length) {
+            throw AppError.badRequest(
+              `These involved departments have no active HOD: ${missing
+                .map((d) => d.name)
+                .join(', ')}. Assign an HOD to each before adding them.`
+            );
+          }
+        }
         const intimatedUserIds = (input.intimatedUserIds || [])
           .filter(Boolean)
           .map((id) => new mongoose.Types.ObjectId(id));

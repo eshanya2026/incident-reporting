@@ -15,6 +15,12 @@ import {
 import { Button, Card, Notice, inputClass, labelClass } from '../../ui/primitives';
 import { departmentOptions } from '../../ui/DepartmentOptions';
 import { SearchableSelect } from '../../ui/SearchableSelect';
+import { useAuthStore } from '../../../store/useAuthStore';
+import { hasPermission } from '../../../lib/rbac';
+import { NoHodDialog } from './NoHodDialog';
+
+/** A department can take on an incident only while it has an active HOD. */
+const hasActiveHod = (department: any): boolean => department?.hodUserId?.status === 'ACTIVE';
 
 type Mode = 'assign' | 'ask' | 'reject';
 type CloseReasonType = 'NOT_AN_INCIDENT' | 'DUPLICATE' | 'OTHER';
@@ -28,7 +34,12 @@ const CLOSE_REASON_TYPES: Array<{ key: CloseReasonType; label: string }> = [
 /** Quality, on a new report: assign the responsible department's HOD, ask the reporter, or close it out. */
 export default function QualityTriagePanel({ incident }: { incident: any }) {
   const { run, busy, error, setError } = useAction(incident._id);
+  const me = useAuthStore((s) => s.user);
+  const canManageDepartments = hasPermission(me, 'admin.department_manage');
   const [mode, setMode] = useState<Mode>('assign');
+  // Set when Quality picks a department with no active HOD (lead or involved): the pick is held back
+  // and this popup asks for an HOD first. `apply` runs once an HOD is assigned.
+  const [hodPrompt, setHodPrompt] = useState<{ dept: any; apply: () => void } | null>(null);
   const [departmentId, setDepartmentId] = useState(idOf(incident.occurredInDepartmentId) || '');
   const [notifiedDepartmentIds, setNotifiedDepartmentIds] = useState<string[]>(
     (incident.notifiedDepartmentIds || []).map((d: any) => idOf(d)).filter(Boolean)
@@ -203,8 +214,16 @@ export default function QualityTriagePanel({ incident }: { incident: any }) {
                 containerClassName="block w-full"
                 value={departmentId}
                 onChange={(newId) => {
-                  setDepartmentId(newId);
-                  setNotifiedDepartmentIds((prev) => prev.filter((dId) => dId !== newId));
+                  const dept = newId ? departments.find((d) => d._id === newId) : null;
+                  const selectLead = () => {
+                    setDepartmentId(newId);
+                    setNotifiedDepartmentIds((prev) => prev.filter((dId) => dId !== newId));
+                  };
+                  if (dept && !hasActiveHod(dept)) {
+                    setHodPrompt({ dept, apply: selectLead });
+                    return;
+                  }
+                  selectLead();
                 }}
                 options={[
                   { value: '', label: '-- Choose department --' },
@@ -286,13 +305,18 @@ export default function QualityTriagePanel({ incident }: { incident: any }) {
                 containerClassName="block w-full"
                 value=""
                 onChange={(addedId) => {
-                  if (addedId && !notifiedDepartmentIds.includes(addedId)) {
-                    setNotifiedDepartmentIds((prev) => [...prev, addedId]);
+                  if (!addedId || notifiedDepartmentIds.includes(addedId)) return;
+                  const dept = departments.find((d) => d._id === addedId);
+                  const addInvolved = () => setNotifiedDepartmentIds((prev) => [...prev, addedId]);
+                  if (dept && !hasActiveHod(dept)) {
+                    setHodPrompt({ dept, apply: addInvolved });
+                    return;
                   }
+                  addInvolved();
                 }}
                 options={[
                   { value: '', label: 'Add department...' },
-                  ...departmentOptions(availableAdditional),
+                  ...departmentOptions(availableAdditional, (d) => `${d.name}${hasActiveHod(d) ? '' : ' — no HOD'}`),
                 ]}
                 searchPlaceholder="Search departments..."
                 className={inputClass}
@@ -478,6 +502,18 @@ export default function QualityTriagePanel({ incident }: { incident: any }) {
       )}
 
       {error && <Notice tone="error">{error}</Notice>}
+
+      {hodPrompt && (
+        <NoHodDialog
+          department={hodPrompt.dept}
+          canManage={canManageDepartments}
+          onClose={() => setHodPrompt(null)}
+          onAssigned={() => {
+            hodPrompt.apply();
+            setHodPrompt(null);
+          }}
+        />
+      )}
     </Card>
   );
 }
