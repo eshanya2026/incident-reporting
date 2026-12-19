@@ -544,7 +544,7 @@ describe.skipIf(!MONGO_URI)('Security and confidentiality (HTTP, MongoDB)', () =
     expect((await api(token).get(`/api/v1/dashboard/overview?departmentId=${ids.deptC}`)).status).toBe(403);
   });
 
-  it('the HOD can return a mid-investigation incident to Quality, discarding the investigation and CAPA', async () => {
+  it('the HOD can return a mid-investigation incident to Quality without discarding the investigation or CAPA', async () => {
     const [wr] = await Department.create([{ code: 'RTQ', name: 'Ward RTQ' }]);
     await makeUser('rtqhod', ROLE_CODES.HOD, { departmentId: wr._id });
     await Department.updateOne({ _id: wr._id }, { hodUserId: ids.rtqhod });
@@ -570,7 +570,8 @@ describe.skipIf(!MONGO_URI)('Security and confidentiality (HTTP, MongoDB)', () =
     expect(await Investigation.countDocuments({ incidentId: incId })).toBe(1);
     expect(await Capa.countDocuments({ incidentId: incId })).toBeGreaterThanOrEqual(1);
 
-    // The HOD returns it mid-work — the action is offered, and it discards the recorded work.
+    // The HOD returns it mid-work — the action is offered, it lands back in Quality's triage inbox
+    // (SUBMITTED, lead cleared), and NOTHING is discarded: the investigation and CAPA stay on record.
     const detail = await api(token).get(`/api/v1/incidents/${incId}`);
     expect(detail.body.data.availableActions).toContain('RETURN_TO_QUALITY');
     expect((await api(token).post(`/api/v1/incidents/${incId}/return-to-quality`, { reason: 'Belongs to another department.' })).status).toBe(200);
@@ -578,9 +579,9 @@ describe.skipIf(!MONGO_URI)('Security and confidentiality (HTTP, MongoDB)', () =
     const back = await Incident.findById(incId);
     expect(back!.status).toBe('SUBMITTED');
     expect(back!.departmentId).toBeFalsy();
-    expect(back!.departmentReviews.length).toBe(0);
-    expect(await Investigation.countDocuments({ incidentId: incId })).toBe(0);
-    expect(await Capa.countDocuments({ incidentId: incId })).toBe(0);
+    expect(back!.hodReturns.at(-1)?.reason).toBe('Belongs to another department.');
+    expect(await Investigation.countDocuments({ incidentId: incId })).toBe(1);
+    expect(await Capa.countDocuments({ incidentId: incId })).toBeGreaterThanOrEqual(1);
   });
 
   // ---------- Sessions ----------

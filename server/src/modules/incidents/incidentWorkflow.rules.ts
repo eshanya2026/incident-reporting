@@ -161,8 +161,9 @@ export const TRANSITIONS: Record<WorkflowAction, TransitionRule> = {
   RETURN_TO_QUALITY: {
     // The responsible HOD can hand the incident back to Quality while they still hold it — before
     // starting, mid-investigation, or after writing CAPA (not once any department's CAPA is with
-    // Quality for review). Returning discards the investigation and CAPA so Quality re-triages a
-    // clean incident (see the service).
+    // Quality for review). Returning only clears the lead assignment and surfaces the incident in
+    // Quality's triage inbox for reassignment — it discards nothing, and every involved department
+    // and all recorded work is kept (see the service).
     from: ['ASSIGNED', 'UNDER_INVESTIGATION', 'CAPA_IN_PROGRESS'],
     to: 'SUBMITTED',
     actor: 'RESPONSIBLE_HOD',

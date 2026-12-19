@@ -167,8 +167,9 @@ export function HodAssignedPanel({ incident }: { incident: any }) {
 }
 
 /**
- * HOD, mid-work (investigating or after writing CAPA): hand the incident back to Quality to
- * reassign. This discards the investigation and CAPA, so it is a deliberate, confirmed action.
+ * HOD (before starting, mid-investigation, or after writing CAPA): hand the incident back to
+ * Quality so they can assign the right department. Nothing is discarded — any investigation, CAPA
+ * and other departments' work stay on record; the incident just reappears in Quality's triage inbox.
  */
 export function ReturnToQualityPanel({ incident }: { incident: any }) {
   const { run, busy, error } = useAction(incident._id);
@@ -186,9 +187,9 @@ export function ReturnToQualityPanel({ incident }: { incident: any }) {
         </Button>
       ) : (
         <div className="space-y-3">
-          <Notice tone="warning">
-            Returning this incident will <strong>discard the investigation and CAPA recorded so far</strong>. Quality
-            will reassign it to the right department, which starts fresh.
+          <Notice tone="info">
+            This sends the incident back to <strong>Quality's triage inbox</strong> so they can assign the right
+            department. Nothing is discarded — any investigation, CAPA and other departments' work stay on record.
           </Notice>
           <div>
             <label className={labelClass}>Why should Quality reassign it? *</label>
@@ -196,12 +197,12 @@ export function ReturnToQualityPanel({ incident }: { incident: any }) {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
-              variant="danger"
+              variant="primary"
               busy={busy}
               disabled={!reason.trim()}
               onClick={() => run(() => api.post(`/incidents/${incident._id}/return-to-quality`, { reason }))}
             >
-              <Undo2 className="w-4 h-4" /> Return &amp; discard work
+              <Undo2 className="w-4 h-4" /> Return to Quality
             </Button>
             <Button variant="secondary" onClick={() => setReturning(false)}>
               Cancel

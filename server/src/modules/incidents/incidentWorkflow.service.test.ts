@@ -124,8 +124,9 @@ describe.skipIf(!MONGO_URI)('IncidentWorkflowService (MongoDB)', () => {
     doc = await perform(incident._id, 'SUBMIT_CLOSURE', hod, { text: 'All CAPA done' });
     expect(doc.status).toBe('PENDING_QUALITY_REVIEW');
 
-    // Quality sends it back: every completed CAPA reopens automatically, with the review remarks
-    doc = await perform(incident._id, 'REVIEW_RETURN', quality, { text: 'Evidence missing' });
+    // Quality sends one department's CAPA back: its completed CAPA reopens automatically, with the
+    // review remarks. The review targets a specific department (per-department review).
+    doc = await perform(incident._id, 'REVIEW_RETURN', quality, { text: 'Evidence missing', departmentIds: [ids.dept.toString()] });
     expect(doc.status).toBe('CAPA_IN_PROGRESS');
     let capaDoc = await Capa.findById(capa._id);
     expect(capaDoc?.status).toBe('OPEN');
@@ -133,12 +134,14 @@ describe.skipIf(!MONGO_URI)('IncidentWorkflowService (MongoDB)', () => {
 
     await Capa.updateOne({ _id: capa._id }, { status: 'DONE' });
     await perform(incident._id, 'SUBMIT_CLOSURE', hod, { text: 'Audit sheet attached' });
+    // Per-department review: Quality accepts this department first, then closes the incident.
+    await perform(incident._id, 'REVIEW_ACCEPT_DEPT', quality, { text: 'Department CAPA effective', departmentIds: [ids.dept.toString()] });
     doc = await perform(incident._id, 'REVIEW_ACCEPT', quality, { text: 'Effective', riskLikelihood: 2, riskSeverity: 3 });
     expect(doc.status).toBe('CLOSED');
     expect(doc.closedBy?.toString()).toBe(ids.quality.toString());
     capaDoc = await Capa.findById(capa._id);
     expect(capaDoc?.status).toBe('EFFECTIVE');
-    expect(doc.qualityReviews.map((r) => r.decision)).toEqual(['RETURNED', 'ACCEPTED']);
+    expect(doc.qualityReviews.map((r) => r.decision)).toEqual(['RETURNED', 'ACCEPTED', 'ACCEPTED']);
 
     // Closed is final
     await expect(perform(incident._id, 'REVIEW_RETURN', quality, { text: 'Again' })).rejects.toMatchObject({ statusCode: 409 });
@@ -153,6 +156,7 @@ describe.skipIf(!MONGO_URI)('IncidentWorkflowService (MongoDB)', () => {
       'SUBMIT_CLOSURE',
       'REVIEW_RETURN',
       'SUBMIT_CLOSURE',
+      'REVIEW_ACCEPT_DEPT',
       'REVIEW_ACCEPT',
     ]);
     expect(timeline[2]).toMatchObject({ fromStatus: 'SUBMITTED', toStatus: 'ASSIGNED', text: 'Major harm' });

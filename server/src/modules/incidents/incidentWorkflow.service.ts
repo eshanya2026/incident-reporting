@@ -239,8 +239,6 @@ export class IncidentWorkflowService {
     const now = new Date();
     const actorId = new mongoose.Types.ObjectId(user.userId);
     const note = { by: actorId, at: now };
-    // RETURN_TO_QUALITY records how much work it discarded (for the audit log).
-    let returnDiscarded: { investigations: number; capas: number } | undefined;
 
     switch (action) {
       case 'REQUEST_INFO':
@@ -332,22 +330,14 @@ export class IncidentWorkflowService {
 
       case 'RETURN_TO_QUALITY': {
         incident.hodReturns.push({ reason: text!, ...note });
+        // Wrong lead department: hand the incident back to Quality's triage inbox (SUBMITTED) so they
+        // can assign the right lead department. Only the lead assignment is cleared — every involved
+        // department stays, and all work recorded so far (investigations, CAPAs, RCAs, reviews) is
+        // kept. Nothing is discarded; no department's work depends on another's.
         incident.departmentId = undefined;
         incident.assignedHod = undefined;
         incident.priority = undefined;
         incident.actionDueAt = undefined;
-        incident.notifiedDepartmentIds = [];
-        incident.intimatedUserIds = [];
-        // The work so far was for the wrong department, so discard it: Quality re-triages a clean
-        // incident. The reason stays in hodReturns and the audit log records what was discarded.
-        const [invResult, capaResult] = await Promise.all([
-          Investigation.deleteMany({ incidentId: incident._id }),
-          Capa.deleteMany({ incidentId: incident._id }),
-          RootCauseAnalysis.deleteMany({ incidentId: incident._id }),
-        ]);
-        incident.departmentReviews = [] as any;
-        incident.closureSubmission = undefined;
-        returnDiscarded = { investigations: invResult.deletedCount ?? 0, capas: capaResult.deletedCount ?? 0 };
         break;
       }
 
@@ -510,7 +500,6 @@ export class IncidentWorkflowService {
         ...(action === 'REVIEW_ACCEPT' && input.overrideSkipNoHod
           ? { closedSkippingNoHodDepartments: departmentsWithoutHod }
           : {}),
-        ...(action === 'RETURN_TO_QUALITY' && returnDiscarded ? { discarded: returnDiscarded } : {}),
       },
       req,
     });
