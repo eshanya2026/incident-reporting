@@ -140,6 +140,15 @@ export default function QualityReviewPanel({
   const { run, busy, error } = useAction(incident._id);
   const [reviewMode, setReviewMode] = useState<'CLOSE' | 'REQUEST_RCA'>('CLOSE');
   const underReviewDepts = (departmentProgress || []).filter((p) => p.stage === 'UNDER_REVIEW');
+
+  // Involved departments with no active HOD can never complete their review. If they are the ONLY
+  // thing left not accepted, Quality may close with an explicit "Close anyway" (never automatic).
+  const notAccepted = (departmentProgress || []).filter((p) => p.stage !== 'ACCEPTED');
+  const skippableNoHod = notAccepted.filter((p) => p.hasHod === false);
+  const blockingDepts = notAccepted.filter((p) => p.hasHod !== false);
+  const canCloseAnyway =
+    !allDepartmentsAccepted && (departmentProgress || []).length > 0 && blockingDepts.length === 0 && skippableNoHod.length > 0;
+  const showCloseForm = allDepartmentsAccepted || canCloseAnyway;
   const [remarks, setRemarks] = useState('');
   const [riskLikelihood, setRiskLikelihood] = useState('');
   const [riskSeverity, setRiskSeverity] = useState('');
@@ -202,6 +211,8 @@ export default function QualityReviewPanel({
         riskLikelihood: likelihoodNum,
         riskSeverity: severityNum,
         riskRationale: riskRationale.trim() || undefined,
+        // Quality is closing while skipping involved departments that have no active HOD.
+        ...(canCloseAnyway ? { overrideSkipNoHod: true } : {}),
       })
     );
 
@@ -286,7 +297,8 @@ export default function QualityReviewPanel({
                 </span>
               </div>
               <p className="text-[11.5px] leading-tight text-clinicalText-secondary">
-                Record the risk rating and closure summary. Available once every department is accepted.
+                Record the risk rating and closure summary. Available once every department is accepted
+                (or when the only ones left have no HOD — close anyway).
               </p>
             </button>
 
@@ -318,14 +330,24 @@ export default function QualityReviewPanel({
         </div>
       )}
 
-      {/* MODE 1: CLOSE — only once every involved department's CAPA is accepted */}
-      {reviewMode === 'CLOSE' && !allDepartmentsAccepted && (
+      {/* MODE 1: CLOSE — once every department is accepted, or (Close anyway) when the only ones left
+          have no active HOD and so can never complete their review. */}
+      {reviewMode === 'CLOSE' && !showCloseForm && (
         <Notice tone="info">
           The incident can be closed once every involved department’s CAPA has been accepted above.
         </Notice>
       )}
-      {reviewMode === 'CLOSE' && allDepartmentsAccepted && (
+      {reviewMode === 'CLOSE' && showCloseForm && (
         <div className="space-y-4 pt-1">
+          {canCloseAnyway && (
+            <Notice tone="warning">
+              <strong>No HOD for {skippableNoHod.length === 1 ? 'a department' : 'some departments'}:</strong>{' '}
+              {skippableNoHod.map((p) => p.name || 'Department').join(', ')}
+              {skippableNoHod.length === 1 ? ' has' : ' have'} no active HOD and cannot complete a review.
+              Closing now will <strong>skip</strong> {skippableNoHod.length === 1 ? 'it' : 'them'} — the department
+              stays on the incident record, and this choice is logged.
+            </Notice>
+          )}
           <div>
             <label className={labelClass}>Closure remarks *</label>
             <textarea
@@ -400,7 +422,7 @@ export default function QualityReviewPanel({
               disabled={!remarks.trim() || !riskReady}
               onClick={submitClose}
             >
-              <CheckCircle2 className="w-4 h-4" /> Close incident
+              <CheckCircle2 className="w-4 h-4" /> {canCloseAnyway ? 'Close anyway' : 'Close incident'}
             </Button>
           </div>
         </div>

@@ -201,7 +201,25 @@ const departmentProgressOf = async (incident: IIncident) => {
     const inv: any = (incident.notifiedDepartmentIds || []).find((d: any) => idOfDept(d) === deptId);
     return inv?.name;
   };
-  return expected.map((deptId) => ({ departmentId: deptId, name: nameOf(deptId), stage: departmentStageOf(deptId, invLite, reviewLite) }));
+  // Which of these departments currently have an active HOD (the populated department carries only
+  // the HOD's id, so look the users up). Used by the UI to flag "No HOD" lanes and to offer the
+  // "Close anyway" override for involved departments that can never complete their review.
+  const deptObjs = [incident.departmentId, ...(incident.notifiedDepartmentIds || [])].filter(Boolean) as any[];
+  const hodIdByDept = new Map<string, string | null>();
+  for (const d of deptObjs) hodIdByDept.set(idOfDept(d)!, d.hodUserId ? String(d.hodUserId) : null);
+  const hodIds = [...hodIdByDept.values()].filter(Boolean) as string[];
+  const activeHods = hodIds.length ? await User.find({ _id: { $in: hodIds }, status: 'ACTIVE' }).select('_id') : [];
+  const activeHodSet = new Set(activeHods.map((u: any) => String(u._id)));
+  const hasHod = (deptId: string): boolean => {
+    const h = hodIdByDept.get(deptId);
+    return Boolean(h && activeHodSet.has(h));
+  };
+  return expected.map((deptId) => ({
+    departmentId: deptId,
+    name: nameOf(deptId),
+    stage: departmentStageOf(deptId, invLite, reviewLite),
+    hasHod: hasHod(deptId),
+  }));
 };
 
 /** Full incident as returned by the API, with the actions this user can take now. */
@@ -610,6 +628,8 @@ export const reviewIncident = workflowEndpoint(
     riskLikelihood: z.number().int().min(1).max(5).optional(),
     riskSeverity: z.number().int().min(1).max(5).optional(),
     riskRationale: z.string().trim().max(2000).optional(),
+    // ACCEPT (final close): "Close anyway" — close while skipping involved departments with no active HOD.
+    overrideSkipNoHod: z.boolean().optional(),
   }),
   (b) => ({
     action:
@@ -627,6 +647,7 @@ export const reviewIncident = workflowEndpoint(
       riskLikelihood: b.riskLikelihood,
       riskSeverity: b.riskSeverity,
       riskRationale: b.riskRationale,
+      overrideSkipNoHod: b.overrideSkipNoHod,
     },
   }),
   'Review recorded'

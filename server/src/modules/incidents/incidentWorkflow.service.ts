@@ -58,6 +58,8 @@ export interface WorkflowInput {
   riskLikelihood?: number;
   riskSeverity?: number;
   riskRationale?: string;
+  /** REVIEW_ACCEPT: Quality chose "Close anyway", skipping involved departments with no active HOD. */
+  overrideSkipNoHod?: boolean;
 }
 
 export interface PerformParams {
@@ -93,19 +95,28 @@ const upsertDepartmentReview = (
   }
 };
 
-/** Overall status rolled up from the departments' current stages (for per-department work actions). */
+/**
+ * Overall status rolled up from the departments' current stages (for per-department work actions).
+ * Involved departments with no active HOD are excluded: they can never progress, so they must not
+ * hold the incident in a working status — this lets it reach PENDING_QUALITY_REVIEW for Quality to
+ * review/close (it is still never auto-closed; closing stays an explicit Quality action).
+ */
 const rollupIncidentStatus = (
   incident: IIncident,
-  investigations: Array<{ departmentId: mongoose.Types.ObjectId; status: string; findings?: string }>
-) =>
-  rollupWorkingStatus(
-    expectedDepartmentIds({
-      departmentId: idOf(incident.departmentId),
-      notifiedDepartmentIds: (incident.notifiedDepartmentIds || []).map((d) => idOf(d)!),
-    }),
+  investigations: Array<{ departmentId: mongoose.Types.ObjectId; status: string; findings?: string }>,
+  excludeDepartmentIds: string[] = []
+) => {
+  const exclude = new Set(excludeDepartmentIds);
+  const expected = expectedDepartmentIds({
+    departmentId: idOf(incident.departmentId),
+    notifiedDepartmentIds: (incident.notifiedDepartmentIds || []).map((d) => idOf(d)!),
+  }).filter((d) => !exclude.has(d));
+  return rollupWorkingStatus(
+    expected,
     investigations.map((i) => ({ departmentId: idOf(i.departmentId)!, status: i.status, findings: i.findings })),
     incident.departmentReviews.map((r) => ({ departmentId: idOf(r.departmentId)!, stage: r.stage }))
   );
+};
 
 const loadContext = async (incident: IIncident, user: JwtPayload, input: WorkflowInput) => {
   const [investigations, rca, rcaMeeting, capas] = await Promise.all([
@@ -131,12 +142,27 @@ const loadContext = async (incident: IIncident, user: JwtPayload, input: Workflo
     assignHodId = hod?._id as mongoose.Types.ObjectId | undefined;
   }
 
+  // Involved departments with no active HOD can never complete their lane. They are excluded from the
+  // rolled-up status, and Quality may skip them at close via an explicit "Close anyway" override.
+  const notifiedIds = (incident.notifiedDepartmentIds || []).map((d) => idOf(d)!).filter(Boolean);
+  let departmentsWithoutHod: string[] = [];
+  if (notifiedIds.length) {
+    const notifiedDepts = await Department.find({ _id: { $in: notifiedIds } }).select('hodUserId');
+    const hodIds = notifiedDepts.map((d) => d.hodUserId).filter(Boolean);
+    const activeHods = hodIds.length ? await User.find({ _id: { $in: hodIds }, status: 'ACTIVE' }).select('_id') : [];
+    const activeHodSet = new Set(activeHods.map((u) => String(u._id)));
+    departmentsWithoutHod = notifiedDepts
+      .filter((d) => !d.hodUserId || !activeHodSet.has(String(d.hodUserId)))
+      .map((d) => String(d._id));
+  }
+
   const ctx: WorkflowContext = {
     incident: {
       status: incident.status,
       reportedBy: idOf(incident.reportedBy)!,
       departmentId: idOf(incident.departmentId),
       notifiedDepartmentIds: (incident.notifiedDepartmentIds || []).map((d) => idOf(d)!),
+      departmentsWithoutHod,
       requiresRca: incident.requiresRca,
       requiresCapa: incident.requiresCapa,
     },
@@ -158,10 +184,11 @@ const loadContext = async (incident: IIncident, user: JwtPayload, input: Workflo
       riskLikelihood: input.riskLikelihood,
       riskSeverity: input.riskSeverity,
       riskRationale: input.riskRationale,
+      overrideSkipNoHod: input.overrideSkipNoHod,
     },
   };
 
-  return { ctx, investigations, capas, assignHodId };
+  return { ctx, investigations, capas, assignHodId, departmentsWithoutHod };
 };
 
 export class IncidentWorkflowService {
@@ -179,7 +206,7 @@ export class IncidentWorkflowService {
       throw AppError.notFound('Incident record not found');
     }
 
-    const { ctx, investigations, capas, assignHodId } = await loadContext(incident, user, input);
+    const { ctx, investigations, capas, assignHodId, departmentsWithoutHod } = await loadContext(incident, user, input);
 
     const check = checkTransition(action, ctx);
     if (!check.ok) {
@@ -414,7 +441,9 @@ export class IncidentWorkflowService {
         break;
     }
 
-    incident.status = DYNAMIC_STATUS_ACTIONS.has(action) ? rollupIncidentStatus(incident, investigations) : check.to;
+    incident.status = DYNAMIC_STATUS_ACTIONS.has(action)
+      ? rollupIncidentStatus(incident, investigations, departmentsWithoutHod)
+      : check.to;
 
     try {
       await incident.save();
@@ -444,6 +473,9 @@ export class IncidentWorkflowService {
               categoryId: input.categoryId,
               subcategoryCode: input.subcategoryCode,
             }
+          : {}),
+        ...(action === 'REVIEW_ACCEPT' && input.overrideSkipNoHod
+          ? { closedSkippingNoHodDepartments: departmentsWithoutHod }
           : {}),
       },
       req,

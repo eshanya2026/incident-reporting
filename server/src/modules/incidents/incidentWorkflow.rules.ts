@@ -1,7 +1,7 @@
 import { ROLE_CODES, actsAsQuality } from '../../common/enums/permissions.js';
 import type { IncidentStatus, DepartmentReviewStage } from './incident.model.js';
 import type { CapaStatus } from '../capa/capa.model.js';
-import { departmentStageOf, expectedDepartmentIds, allDepartmentsAccepted } from './incidentProgress.js';
+import { departmentStageOf, expectedDepartmentIds } from './incidentProgress.js';
 
 // Pure workflow rules: which action may move an incident from which status to which,
 // who may perform it, and which conditions (gates) must hold. No database access here —
@@ -39,6 +39,9 @@ export interface WorkflowContext {
     departmentId?: string;
     /** Other departments Quality marked as involved at assignment — their HODs co-work this incident too. */
     notifiedDepartmentIds?: string[];
+    /** Involved departments with no active HOD: they can never complete their lane, so they are left
+     *  out of the rolled-up status and may be skipped at close via an explicit override. */
+    departmentsWithoutHod?: string[];
     requiresRca: boolean;
     requiresCapa: boolean;
   };
@@ -69,6 +72,9 @@ export interface WorkflowContext {
     riskLikelihood?: number;
     riskSeverity?: number;
     riskRationale?: string;
+    /** REVIEW_ACCEPT: Quality clicked "Close anyway", deliberately skipping involved departments
+     *  that have no active HOD (named in the audit log). */
+    overrideSkipNoHod?: boolean;
   };
 }
 
@@ -246,14 +252,22 @@ export const TRANSITIONS: Record<WorkflowAction, TransitionRule> = {
     to: 'CLOSED',
     actor: 'QUALITY',
     label: 'Quality completes and closes the incident',
-    gate: (ctx) =>
-      firstError(
-        allDepartmentsAccepted(expectedDepartments(ctx), invLite(ctx), reviewLite(ctx))
-          ? null
-          : 'Every involved department’s CAPA must be accepted before the incident can be closed',
-        requireText('Closure remarks')(ctx),
-        riskAssessmentRequired(ctx)
-      ),
+    gate: (ctx) => {
+      const notAccepted = expectedDepartments(ctx).filter((d) => stageOf(ctx, d) !== 'ACCEPTED');
+      if (notAccepted.length > 0) {
+        const noHod = new Set(ctx.incident.departmentsWithoutHod || []);
+        const blocking = notAccepted.filter((d) => !noHod.has(d));
+        if (blocking.length > 0) {
+          return 'Every involved department’s CAPA must be accepted before the incident can be closed';
+        }
+        // The only departments left have no active HOD, so they can never complete their review.
+        // Quality may close anyway, but must make that choice explicitly ("Close anyway").
+        if (!ctx.input.overrideSkipNoHod) {
+          return 'Some involved departments have no active HOD and cannot complete their review — use “Close anyway” to close while skipping them';
+        }
+      }
+      return firstError(requireText('Closure remarks')(ctx), riskAssessmentRequired(ctx));
+    },
   },
   REQUEST_RCA: {
     from: ['PENDING_QUALITY_REVIEW'],
