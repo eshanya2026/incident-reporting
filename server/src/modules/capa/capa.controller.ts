@@ -7,7 +7,14 @@ import { RootCauseAnalysis } from '../rca/rca.model.js';
 import { AppError } from '../../common/errors/appError.js';
 import { sendSuccess } from '../../common/helpers/response.js';
 import { getNextSequence } from '../../common/models/counter.model.js';
-import { hasPermission, loadIncidentForView, loadIncidentForWork } from '../../common/helpers/incidentAccess.js';
+import {
+  actingDepartmentsOf,
+  departmentIdsOf,
+  hasPermission,
+  loadIncidentForView,
+  loadIncidentForWork,
+  resolveActingDepartment,
+} from '../../common/helpers/incidentAccess.js';
 import { PERMISSIONS } from '../../common/enums/permissions.js';
 import { assertAttachmentsUsable, linkAttachments } from '../attachments/attachmentAccess.js';
 import { logActivity } from '../audit/audit.service.js';
@@ -79,6 +86,10 @@ const loadOpenCapaForWork = async (req: Request, verb: string) => {
     throw AppError.notFound('CAPA record not found');
   }
   const incident = await loadIncidentForWork(req, capa.incidentId.toString());
+  // Only the HOD of the CAPA's own department (one they head on this incident) may change it.
+  if (!actingDepartmentsOf(req.user, incident).includes(idOf(capa.ownerDepartmentId)!)) {
+    throw AppError.forbidden("You can only change your own department's CAPA");
+  }
   await assertDeptMayWriteCapa(incident, capa.ownerDepartmentId, verb);
   if (capa.status !== 'OPEN') {
     throw AppError.conflict(`A CAPA in status ${capa.status} cannot be ${verb}`);
@@ -92,7 +103,9 @@ export const createCapa = async (req: Request, res: Response, next: NextFunction
   try {
     const { incidentId } = req.params;
     const incident = await loadIncidentForWork(req, incidentId as string);
-    await assertDeptMayWriteCapa(incident, req.user!.departmentId || incident.departmentId, 'added');
+    // The department the HOD is acting as on this incident (they may head more than one). Owns the CAPA.
+    const actingDept = resolveActingDepartment(req.user, incident, req.body?.departmentId);
+    await assertDeptMayWriteCapa(incident, actingDept, 'added');
 
     const body = req.body;
     let itemsToCreate: Array<{
@@ -108,7 +121,7 @@ export const createCapa = async (req: Request, res: Response, next: NextFunction
       const defaultTargetDate = new Date(Date.now() + 30 * 24 * 3600 * 1000);
 
       // Scoped to the actor's own department — each involved department keeps its own CA/PA pair.
-      const myDepartmentId = req.user!.departmentId || incident.departmentId;
+      const myDepartmentId = actingDept;
       const existing = await Capa.find({ incidentId, ownerDepartmentId: myDepartmentId });
       const existingCA = existing.find((c) => c.type === 'CORRECTIVE');
       const existingPA = existing.find((c) => c.type === 'PREVENTIVE');
@@ -142,7 +155,7 @@ export const createCapa = async (req: Request, res: Response, next: NextFunction
             type: 'CORRECTIVE',
             action: body.correctiveAction.trim(),
             ownerUserId: req.user!.userId,
-            ownerDepartmentId: req.user!.departmentId || incident.departmentId,
+            ownerDepartmentId: actingDept,
             priority: body.priority || 'MEDIUM',
             assignedDate: new Date(),
             targetDate: body.targetDate ? new Date(body.targetDate) : defaultTargetDate,
@@ -176,7 +189,7 @@ export const createCapa = async (req: Request, res: Response, next: NextFunction
             type: 'PREVENTIVE',
             action: body.preventiveAction.trim(),
             ownerUserId: req.user!.userId,
-            ownerDepartmentId: req.user!.departmentId || incident.departmentId,
+            ownerDepartmentId: actingDept,
             priority: body.priority || 'MEDIUM',
             assignedDate: new Date(),
             targetDate: body.targetDate ? new Date(body.targetDate) : defaultTargetDate,
@@ -222,7 +235,7 @@ export const createCapa = async (req: Request, res: Response, next: NextFunction
         type: data.type,
         action: data.action,
         ownerUserId: req.user!.userId,
-        ownerDepartmentId: req.user!.departmentId || incident.departmentId,
+        ownerDepartmentId: actingDept,
         priority: data.priority,
         assignedDate: new Date(),
         targetDate: data.targetDate,
@@ -274,10 +287,11 @@ export const getAllCapas = async (req: Request, res: Response, next: NextFunctio
     if (ownerUserId) query.ownerUserId = ownerUserId;
     if (ownerDepartmentId) query.ownerDepartmentId = ownerDepartmentId;
 
-    // HODs only see CAPAs owned by their department (applied last so filters cannot widen it)
+    // HODs only see CAPAs owned by a department they head (applied last so filters cannot widen it)
     if (!hasPermission(req.user, PERMISSIONS.REPORT_VIEW_ALL)) {
-      if (req.user?.departmentId) {
-        query.ownerDepartmentId = req.user.departmentId;
+      const set = departmentIdsOf(req.user);
+      if (set.length) {
+        query.ownerDepartmentId = { $in: set };
       } else {
         query.ownerUserId = req.user?.userId;
       }

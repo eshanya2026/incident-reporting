@@ -145,19 +145,18 @@ const assertHodSlotAvailable = async (params: {
 const syncDepartmentHod = async (user: IUser, roleCodes: string[]): Promise<void> => {
   const isActiveHod = roleCodes.includes(ROLE_CODES.HOD) && user.status === 'ACTIVE' && Boolean(user.departmentId);
 
-  // Unlink from any department this user no longer heads
-  await Department.updateMany(
-    {
-      hodUserId: user._id,
-      ...(isActiveHod ? { _id: { $ne: user.departmentId } } : {}),
-    },
-    { $set: { hodUserId: null } }
-  );
+  // No longer an active HOD (deactivated, or the HOD role removed): unlink from every department.
+  if (!isActiveHod) {
+    await Department.updateMany({ hodUserId: user._id }, { $set: { hodUserId: null } });
+    return;
+  }
 
-  if (!isActiveHod) return;
+  // Active HOD: make sure they head their home department. Any OTHER departments they head are left
+  // in place — a person may head more than one (added from the Departments screen); editing the
+  // user's profile must not quietly drop those.
 
-  // Taking over a department: the previous HOD steps down to Staff and the open incidents move to
-  // this user; closed reports keep the previous HOD's name (same rule as the Departments screen).
+  // Taking over the home department: the previous HOD steps down to Staff and the open incidents move
+  // to this user; closed reports keep the previous HOD's name (same rule as the Departments screen).
   const previous = await Department.findOneAndUpdate(
     { _id: user.departmentId },
     { $set: { hodUserId: user._id } },

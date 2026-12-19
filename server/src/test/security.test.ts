@@ -10,6 +10,8 @@ import { Department } from '../modules/departments/department.model.js';
 import { Location } from '../modules/locations/location.model.js';
 import { IncidentCategory } from '../modules/categories/category.model.js';
 import { Incident } from '../modules/incidents/incident.model.js';
+import { Investigation } from '../modules/investigations/investigation.model.js';
+import { Capa } from '../modules/capa/capa.model.js';
 import { UserSession } from '../modules/audit/session.model.js';
 import { WhatsappMessage } from '../modules/notifications/whatsappMessage.model.js';
 import { hashPassword } from '../modules/auth/auth.utils.js';
@@ -361,6 +363,224 @@ describe.skipIf(!MONGO_URI)('Security and confidentiality (HTTP, MongoDB)', () =
     const detail = await api(nextToken).get(`/api/v1/incidents/${openIncidentId}`);
     expect(detail.status).toBe(200);
     expectNoReporter(detail.text, 'new HOD detail');
+  });
+
+  it('an HOD may head more than one department and sees incidents across all of them', async () => {
+    const [wx, wy] = await Department.create([
+      { code: 'MULTX', name: 'Ward X' },
+      { code: 'MULTY', name: 'Ward Y' },
+    ]);
+    await makeUser('multiHod', ROLE_CODES.STAFF, { departmentId: wx._id });
+
+    // Head the first ward, then ALSO the second — no longer a conflict.
+    expect((await api(tokens.admin).patch(`/api/v1/departments/${wx._id}`, { hodUserId: ids.multiHod })).status).toBe(200);
+    const second = await api(tokens.admin).patch(`/api/v1/departments/${wy._id}`, { hodUserId: ids.multiHod });
+    expect(second.status, JSON.stringify(second.body)).toBe(200);
+
+    // Both departments point to them; their home department stays the first one.
+    expect(String((await Department.findById(wx._id))!.hodUserId)).toBe(ids.multiHod);
+    expect(String((await Department.findById(wy._id))!.hodUserId)).toBe(ids.multiHod);
+    expect(String((await User.findById(ids.multiHod))!.departmentId)).toBe(String(wx._id));
+
+    const now = new Date();
+    const mkIncident = (dept: mongoose.Types.ObjectId, title: string) =>
+      Incident.create({
+        incidentNumber: `MULTI-${title}`,
+        reportedBy: ids.reporter,
+        reportedAt: now,
+        incidentDateTime: now,
+        reportingDepartmentId: dept,
+        occurredInDepartmentId: dept,
+        departmentId: dept,
+        locationId: ids.location,
+        categoryId: ids.category,
+        affectedPersonType: 'EMPLOYEE',
+        title,
+        description: 'Multi-department HOD scope test.',
+        severity: 2,
+        initialSeverity: 2,
+        status: 'UNDER_INVESTIGATION',
+        assignedHod: ids.multiHod,
+        assignedAt: now,
+      });
+    const incX = await mkIncident(wx._id as mongoose.Types.ObjectId, 'X1');
+    const incY = await mkIncident(wy._id as mongoose.Types.ObjectId, 'Y1');
+
+    const token = (await signIn('multihod')).token;
+
+    // "My department" spans both departments and lists both for the client-side filter.
+    const all = await api(token).get('/api/v1/incidents/my-department');
+    expect(all.status, JSON.stringify(all.body)).toBe(200);
+    const allIds = all.body.data.map((i: any) => i._id);
+    expect(allIds).toContain(String(incX._id));
+    expect(allIds).toContain(String(incY._id));
+    expect(all.body.meta.departments.map((d: any) => d.id).sort()).toEqual(
+      [String(wx._id), String(wy._id)].sort()
+    );
+
+    // Filtering narrows to one department they head.
+    const onlyX = await api(token).get(`/api/v1/incidents/my-department?departmentId=${wx._id}`);
+    expect(onlyX.status).toBe(200);
+    const onlyXIds = onlyX.body.data.map((i: any) => i._id);
+    expect(onlyXIds).toContain(String(incX._id));
+    expect(onlyXIds).not.toContain(String(incY._id));
+
+    // They can open the detail of incidents in either department.
+    expect((await api(token).get(`/api/v1/incidents/${incX._id}`)).status).toBe(200);
+    expect((await api(token).get(`/api/v1/incidents/${incY._id}`)).status).toBe(200);
+
+    // Filtering to a department they do NOT head is refused.
+    expect((await api(token).get(`/api/v1/incidents/my-department?departmentId=${ids.deptC}`)).status).toBe(403);
+  });
+
+  it('a multi-department HOD works an incident in a non-home department (acts as that department)', async () => {
+    const [pHome, qOther] = await Department.create([
+      { code: 'MHP', name: 'Ward P' },
+      { code: 'MHQ', name: 'Ward Q' },
+    ]);
+    await makeUser('mh2', ROLE_CODES.STAFF, { departmentId: pHome._id });
+    // Home = Ward P (set on the first department), then also head Ward Q.
+    expect((await api(tokens.admin).patch(`/api/v1/departments/${pHome._id}`, { hodUserId: ids.mh2 })).status).toBe(200);
+    expect((await api(tokens.admin).patch(`/api/v1/departments/${qOther._id}`, { hodUserId: ids.mh2 })).status).toBe(200);
+    expect(String((await User.findById(ids.mh2))!.departmentId)).toBe(String(pHome._id)); // home unchanged
+
+    // Reporter files; Quality assigns the LEAD to Ward Q — the HOD's NON-home department.
+    const created = await api(tokens.reporter).post('/api/v1/incidents', {
+      incidentDateTime: new Date().toISOString(),
+      occurredInDepartmentId: String(qOther._id),
+      locationId: ids.location,
+      categoryId: ids.category,
+      affectedPersonType: 'EMPLOYEE',
+      title: 'Equipment fault in Ward Q',
+      description: 'Equipment fault reported in Ward Q.',
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const incId = created.body.data._id;
+    const assigned = await api(tokens.quality).post(`/api/v1/incidents/${incId}/assign`, {
+      departmentId: String(qOther._id),
+      severity: 2,
+    });
+    expect(assigned.status, JSON.stringify(assigned.body)).toBe(200);
+
+    const token = (await signIn('mh2')).token;
+
+    // Starting the investigation creates it for Ward Q (the incident's department), not home Ward P.
+    const started = await api(token).post(`/api/v1/incidents/${incId}/investigation`);
+    expect(started.status, JSON.stringify(started.body)).toBe(201);
+    expect(String(started.body.data.departmentId)).toBe(String(qOther._id));
+
+    // Complete the investigation, write a CAPA, submit for review — all land on Ward Q.
+    const invId = started.body.data._id;
+    expect(
+      (await api(token).post(`/api/v1/investigations/${invId}/complete`, { findings: 'Root cause found in Ward Q equipment.' })).status
+    ).toBe(200);
+    expect(
+      (await api(token).post(`/api/v1/incidents/${incId}/capas`, { correctiveAction: 'Repaired equipment and retrained staff.' })).status
+    ).toBe(200);
+    const capas = await api(token).get(`/api/v1/incidents/${incId}/capas`);
+    expect(
+      capas.body.data.length > 0 &&
+        capas.body.data.every((c: any) => String(c.ownerDepartmentId?._id ?? c.ownerDepartmentId) === String(qOther._id))
+    ).toBe(true);
+    expect(
+      (await api(token).post(`/api/v1/incidents/${incId}/submit-closure`, { summary: 'Investigation and CAPA complete for Ward Q.' })).status
+    ).toBe(200);
+    const detail = await api(tokens.quality).get(`/api/v1/incidents/${incId}`);
+    expect(detail.body.data.status).toBe('PENDING_QUALITY_REVIEW');
+  });
+
+  it("a multi-department HOD's dashboard spans their departments and drills into one", async () => {
+    const [dA, dB] = await Department.create([
+      { code: 'DBA', name: 'Ward DashA' },
+      { code: 'DBB', name: 'Ward DashB' },
+    ]);
+    await makeUser('dashhod', ROLE_CODES.HOD, { departmentId: dA._id });
+    await Department.updateMany({ _id: { $in: [dA._id, dB._id] } }, { hodUserId: ids.dashhod });
+
+    const now = new Date();
+    const mk = (dept: mongoose.Types.ObjectId) =>
+      Incident.create({
+        incidentNumber: `DASH-${dept}`,
+        reportedBy: ids.reporter,
+        reportedAt: now,
+        incidentDateTime: now,
+        reportingDepartmentId: dept,
+        occurredInDepartmentId: dept,
+        departmentId: dept,
+        locationId: ids.location,
+        categoryId: ids.category,
+        affectedPersonType: 'EMPLOYEE',
+        title: 'Dashboard scope test',
+        description: 'Dashboard scope test.',
+        severity: 2,
+        initialSeverity: 2,
+        status: 'UNDER_INVESTIGATION',
+        assignedHod: ids.dashhod,
+        assignedAt: now,
+      });
+    await mk(dA._id as mongoose.Types.ObjectId);
+    await mk(dB._id as mongoose.Types.ObjectId);
+
+    const token = (await signIn('dashhod')).token;
+
+    // Default: spans both departments, no single department in the header.
+    const all = await api(token).get('/api/v1/dashboard/overview');
+    expect(all.status, JSON.stringify(all.body)).toBe(200);
+    expect(all.body.data.scope).toBe('DEPARTMENT');
+    expect(all.body.data.department).toBeNull();
+    expect(all.body.data.departments.map((d: any) => d.id).sort()).toEqual(
+      [String(dA._id), String(dB._id)].sort()
+    );
+    expect(all.body.data.now.open).toBeGreaterThanOrEqual(2);
+
+    // Drilling into one department they head.
+    const onlyA = await api(token).get(`/api/v1/dashboard/overview?departmentId=${dA._id}`);
+    expect(onlyA.status).toBe(200);
+    expect(onlyA.body.data.department?.name).toBe('Ward DashA');
+    expect(onlyA.body.data.selectedDepartmentId).toBe(String(dA._id));
+    expect(onlyA.body.data.now.open).toBeGreaterThanOrEqual(1);
+
+    // A department they do not head is refused.
+    expect((await api(token).get(`/api/v1/dashboard/overview?departmentId=${ids.deptC}`)).status).toBe(403);
+  });
+
+  it('the HOD can return a mid-investigation incident to Quality, discarding the investigation and CAPA', async () => {
+    const [wr] = await Department.create([{ code: 'RTQ', name: 'Ward RTQ' }]);
+    await makeUser('rtqhod', ROLE_CODES.HOD, { departmentId: wr._id });
+    await Department.updateOne({ _id: wr._id }, { hodUserId: ids.rtqhod });
+
+    const created = await api(tokens.reporter).post('/api/v1/incidents', {
+      incidentDateTime: new Date().toISOString(),
+      occurredInDepartmentId: String(wr._id),
+      locationId: ids.location,
+      categoryId: ids.category,
+      affectedPersonType: 'EMPLOYEE',
+      title: 'Mis-assigned to Ward RTQ',
+      description: 'Should have gone to another department.',
+    });
+    const incId = created.body.data._id;
+    expect((await api(tokens.quality).post(`/api/v1/incidents/${incId}/assign`, { departmentId: String(wr._id), severity: 2 })).status).toBe(200);
+
+    const token = (await signIn('rtqhod')).token;
+    // Do real work: start + complete the investigation, then write a CAPA.
+    const started = await api(token).post(`/api/v1/incidents/${incId}/investigation`);
+    expect(started.status).toBe(201);
+    expect((await api(token).post(`/api/v1/investigations/${started.body.data._id}/complete`, { findings: 'Some findings.' })).status).toBe(200);
+    expect((await api(token).post(`/api/v1/incidents/${incId}/capas`, { correctiveAction: 'Some corrective action.' })).status).toBe(200);
+    expect(await Investigation.countDocuments({ incidentId: incId })).toBe(1);
+    expect(await Capa.countDocuments({ incidentId: incId })).toBeGreaterThanOrEqual(1);
+
+    // The HOD returns it mid-work — the action is offered, and it discards the recorded work.
+    const detail = await api(token).get(`/api/v1/incidents/${incId}`);
+    expect(detail.body.data.availableActions).toContain('RETURN_TO_QUALITY');
+    expect((await api(token).post(`/api/v1/incidents/${incId}/return-to-quality`, { reason: 'Belongs to another department.' })).status).toBe(200);
+
+    const back = await Incident.findById(incId);
+    expect(back!.status).toBe('SUBMITTED');
+    expect(back!.departmentId).toBeFalsy();
+    expect(back!.departmentReviews.length).toBe(0);
+    expect(await Investigation.countDocuments({ incidentId: incId })).toBe(0);
+    expect(await Capa.countDocuments({ incidentId: incId })).toBe(0);
   });
 
   // ---------- Sessions ----------

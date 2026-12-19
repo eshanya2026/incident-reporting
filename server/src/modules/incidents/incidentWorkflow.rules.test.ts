@@ -326,8 +326,8 @@ describe('availableActions', () => {
     ['ASSIGNED', 'otherHod', []],
     // Each department works its own lane, so an HOD may complete investigation or submit its CAPA
     // across the whole working phase; the detail page refines these by the department's own stage.
-    ['UNDER_INVESTIGATION', 'hod', ['COMPLETE_INVESTIGATION', 'SUBMIT_CLOSURE']],
-    ['CAPA_IN_PROGRESS', 'hod', ['COMPLETE_INVESTIGATION', 'SUBMIT_CLOSURE']],
+    ['UNDER_INVESTIGATION', 'hod', ['RETURN_TO_QUALITY', 'COMPLETE_INVESTIGATION', 'SUBMIT_CLOSURE']],
+    ['CAPA_IN_PROGRESS', 'hod', ['RETURN_TO_QUALITY', 'COMPLETE_INVESTIGATION', 'SUBMIT_CLOSURE']],
     ['PENDING_QUALITY_REVIEW', 'quality', ['REVIEW_RETURN', 'REVIEW_ACCEPT_DEPT', 'REVIEW_ACCEPT', 'REQUEST_RCA']],
     ['PENDING_QUALITY_REVIEW', 'hod', ['COMPLETE_INVESTIGATION', 'SUBMIT_CLOSURE']],
     ['RCA_REQUESTED', 'quality', ['SUBMIT_RCA']],

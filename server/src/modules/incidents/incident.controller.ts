@@ -26,6 +26,7 @@ import { sendSuccess } from '../../common/helpers/response.js';
 import { getNextSequence } from '../../common/models/counter.model.js';
 import {
   canViewIncident,
+  departmentIdsOf,
   hasPermission,
   incidentScopeFilter,
   loadIncidentForView,
@@ -458,11 +459,22 @@ export const getRcaHeads = async (_req: Request, res: Response, next: NextFuncti
 /** HOD's queue: incidents currently assigned to their department (optionally one status). */
 export const getMyDepartmentIncidents = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    if (!req.user?.departmentId) {
+    const deptSet = departmentIdsOf(req.user);
+    if (deptSet.length === 0) {
       throw AppError.badRequest('Your account has no department');
     }
+    // An HOD may head more than one department. Optional ?departmentId= narrows the list to one of
+    // the departments they head; omitted, it returns incidents across all of them.
+    let scopeIds = deptSet;
+    const only = typeof req.query.departmentId === 'string' ? req.query.departmentId : undefined;
+    if (only) {
+      if (!deptSet.includes(only)) {
+        throw AppError.forbidden('You do not head that department');
+      }
+      scopeIds = [only];
+    }
     const query: any = {
-      $or: [{ departmentId: req.user.departmentId }, { notifiedDepartmentIds: req.user.departmentId }],
+      $or: [{ departmentId: { $in: scopeIds } }, { notifiedDepartmentIds: { $in: scopeIds } }],
     };
     const status = req.query.status as string;
     if (status) {
@@ -472,7 +484,15 @@ export const getMyDepartmentIncidents = async (req: Request, res: Response, next
       query.status = status;
     }
     const incidents = await populateList(Incident.find(query)).sort({ assignedAt: 1 }).limit(QUEUE_LIMIT);
-    sendSuccess(res, shapeList(incidents, req.user), 'Department incidents retrieved', 200, { total: incidents.length });
+    // The departments this user heads, so the client can offer a per-department filter.
+    const departments = await Department.find({ _id: { $in: deptSet } })
+      .select('name code')
+      .sort({ name: 1 })
+      .lean();
+    sendSuccess(res, shapeList(incidents, req.user), 'Department incidents retrieved', 200, {
+      total: incidents.length,
+      departments: departments.map((d) => ({ id: d._id.toString(), name: d.name, code: (d as any).code })),
+    });
   } catch (error) {
     next(error);
   }
@@ -607,8 +627,8 @@ export const returnToQuality = workflowEndpoint(
 
 /** HOD submits for Quality review: UNDER_INVESTIGATION / CAPA_IN_PROGRESS → PENDING_QUALITY_REVIEW. */
 export const submitForClosure = workflowEndpoint(
-  z.object({ summary: requiredText('A closure summary') }),
-  (b) => ({ action: 'SUBMIT_CLOSURE', input: { text: b.summary } }),
+  z.object({ summary: requiredText('A closure summary'), departmentId: objectId('Department').optional() }),
+  (b) => ({ action: 'SUBMIT_CLOSURE', input: { text: b.summary, actingDepartmentId: b.departmentId } }),
   'Incident submitted for Quality review'
 );
 

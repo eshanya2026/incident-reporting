@@ -165,8 +165,7 @@ export function DepartmentHodDialog({
                 {mode === 'change' && (
                   <>
                     <li>
-                      <b>{selected.name}</b> becomes HOD of {department.name}
-                      {selected.departmentId?._id !== department._id && ' and moves into this department'}.
+                      <b>{selected.name}</b> becomes HOD of {department.name} (a person may head more than one department).
                     </li>
                     <li>Open incidents of this department move to {selected.name}.</li>
                   </>
@@ -174,7 +173,7 @@ export function DepartmentHodDialog({
                 {mode === 'remove' && <li>New incidents cannot be assigned to {department.name} until a new HOD is set.</li>}
                 {current && (
                   <>
-                    <li>{current.name} goes back to Staff and can no longer act on this department's incidents.</li>
+                    <li>{current.name} steps down as HOD here and can no longer act on this department's incidents (they keep any other departments they head).</li>
                     <li>Closed reports keep {current.name}'s name as the HOD who handled them.</li>
                   </>
                 )}

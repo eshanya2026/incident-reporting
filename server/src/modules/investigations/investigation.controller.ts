@@ -6,7 +6,12 @@ import { Department } from '../departments/department.model.js';
 import { IncidentWorkflowService } from '../incidents/incidentWorkflow.service.js';
 import { AppError } from '../../common/errors/appError.js';
 import { sendSuccess } from '../../common/helpers/response.js';
-import { loadIncidentForView, loadIncidentForWork } from '../../common/helpers/incidentAccess.js';
+import {
+  actingDepartmentsOf,
+  loadIncidentForView,
+  loadIncidentForWork,
+  resolveActingDepartment,
+} from '../../common/helpers/incidentAccess.js';
 import { IIncident } from '../incidents/incident.model.js';
 import { assertAttachmentsUsable, linkAttachments } from '../attachments/attachmentAccess.js';
 import { logActivity } from '../audit/audit.service.js';
@@ -56,9 +61,12 @@ const assertEditable = (incident: IIncident, investigation: { departmentId: any 
   }
 };
 
-/** Investigations are per department — a HOD may only read/write their own department's record. */
-const assertOwnDepartment = (req: Request, investigation: any): void => {
-  if (idOf(investigation.departmentId) !== req.user!.departmentId) {
+/**
+ * Investigations are per department — a HOD may only read/write the record of a department they
+ * head that is part of this incident (an HOD may head more than one).
+ */
+const assertActingDepartment = (req: Request, incident: IIncident, investigation: any): void => {
+  if (!actingDepartmentsOf(req.user, incident).includes(idOf(investigation.departmentId)!)) {
     throw AppError.forbidden("You can only work on your own department's investigation");
   }
 };
@@ -87,12 +95,18 @@ export const startInvestigation = async (req: Request, res: Response, next: Next
   try {
     const { incidentId } = req.params;
     const incident = await loadIncidentForWork(req, incidentId as string);
-    const myDepartmentId = req.user!.departmentId;
+    const myDepartmentId = resolveActingDepartment(req.user, incident, req.body?.departmentId);
 
     let investigation = await Investigation.findOne({ incidentId, departmentId: myDepartmentId });
     if (!investigation) {
       if (incident.status === 'ASSIGNED') {
-        await IncidentWorkflowService.perform({ incidentId: incidentId as string, action: 'START_INVESTIGATION', user: req.user!, req });
+        await IncidentWorkflowService.perform({
+          incidentId: incidentId as string,
+          action: 'START_INVESTIGATION',
+          user: req.user!,
+          input: { actingDepartmentId: myDepartmentId },
+          req,
+        });
       } else if (incident.status === 'UNDER_INVESTIGATION') {
         const dueDate = new Date();
         dueDate.setDate(dueDate.getDate() + INVESTIGATION_DUE_DAYS);
@@ -128,8 +142,9 @@ export const getInvestigationByIncident = async (
 ): Promise<void> => {
   try {
     const { incidentId } = req.params;
-    await loadIncidentForView(req, incidentId as string);
-    const investigation = await Investigation.findOne({ incidentId, departmentId: req.user!.departmentId })
+    const incident = await loadIncidentForView(req, incidentId as string);
+    const departmentId = resolveActingDepartment(req.user, incident, req.query.departmentId as string | undefined);
+    const investigation = await Investigation.findOne({ incidentId, departmentId })
       .populate('investigatorId', 'name email designation')
       .populate('evidence');
 
@@ -173,7 +188,7 @@ export const updateInvestigation = async (req: Request, res: Response, next: Nex
       throw AppError.notFound('Investigation record not found');
     }
     const incident = await loadIncidentForWork(req, investigation.incidentId.toString());
-    assertOwnDepartment(req, investigation);
+    assertActingDepartment(req, incident, investigation);
     assertEditable(incident, investigation);
     const evidenceIds = await checkEvidence(req, investigation, data);
 
@@ -202,7 +217,7 @@ export const completeInvestigation = async (req: Request, res: Response, next: N
       throw AppError.notFound('Investigation record not found');
     }
     const incident = await loadIncidentForWork(req, investigation.incidentId.toString());
-    assertOwnDepartment(req, investigation);
+    assertActingDepartment(req, incident, investigation);
     assertEditable(incident, investigation);
     const evidenceIds = await checkEvidence(req, investigation, data);
 
@@ -229,6 +244,7 @@ export const completeInvestigation = async (req: Request, res: Response, next: N
       incidentId: incident._id.toString(),
       action: 'COMPLETE_INVESTIGATION',
       user: req.user!,
+      input: { actingDepartmentId: idOf(investigation.departmentId) },
       req,
     });
 

@@ -7,7 +7,12 @@ export interface JwtPayload {
   username: string;
   roles: string[];
   permissions: string[];
+  /** The user's home/primary department (for display and as a fallback scope). */
   departmentId?: string;
+  /** Every department this user heads (an HOD may head more than one). Set per request from the
+   *  database by the authenticate middleware; absent on signed tokens. Scoping uses this set, and
+   *  falls back to [departmentId] when it is absent (older code paths, non-HODs). */
+  departmentIds?: string[];
   /** Sign-in session (audit log); absent on tokens issued before sessions existed. */
   sid?: string;
 }

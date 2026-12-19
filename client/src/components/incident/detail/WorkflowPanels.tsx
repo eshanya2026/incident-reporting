@@ -8,6 +8,7 @@ import { Button, Card, Notice, inputClass, labelClass } from '../../ui/primitive
 import { openAttachment, uploadFile } from '../../../lib/files';
 import { toast } from '../../../store/useToastStore';
 import { useAuthStore } from '../../../store/useAuthStore';
+import { actingDepartmentId } from '../../../lib/rbac';
 
 /** GET that returns null on 404 (record not created yet). */
 const getOrNull = async (url: string) => {
@@ -165,6 +166,54 @@ export function HodAssignedPanel({ incident }: { incident: any }) {
   );
 }
 
+/**
+ * HOD, mid-work (investigating or after writing CAPA): hand the incident back to Quality to
+ * reassign. This discards the investigation and CAPA, so it is a deliberate, confirmed action.
+ */
+export function ReturnToQualityPanel({ incident }: { incident: any }) {
+  const { run, busy, error } = useAction(incident._id);
+  const [returning, setReturning] = useState(false);
+  const [reason, setReason] = useState('');
+
+  return (
+    <Card title="Wrong department?" icon={Undo2} tone="action">
+      <p className="text-xs text-clinicalText-secondary">
+        If this incident does not belong to your department, you can return it to Quality to reassign.
+      </p>
+      {!returning ? (
+        <Button variant="secondary" onClick={() => setReturning(true)}>
+          <Undo2 className="w-4 h-4" /> Return to Quality
+        </Button>
+      ) : (
+        <div className="space-y-3">
+          <Notice tone="warning">
+            Returning this incident will <strong>discard the investigation and CAPA recorded so far</strong>. Quality
+            will reassign it to the right department, which starts fresh.
+          </Notice>
+          <div>
+            <label className={labelClass}>Why should Quality reassign it? *</label>
+            <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass} />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="danger"
+              busy={busy}
+              disabled={!reason.trim()}
+              onClick={() => run(() => api.post(`/incidents/${incident._id}/return-to-quality`, { reason }))}
+            >
+              <Undo2 className="w-4 h-4" /> Return &amp; discard work
+            </Button>
+            <Button variant="secondary" onClick={() => setReturning(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+      {error && <Notice tone="error">{error}</Notice>}
+    </Card>
+  );
+}
+
 /** HOD submits the finished work for Quality review; shows what is still missing. */
 export function SubmitClosurePanel({
   incident,
@@ -182,8 +231,9 @@ export function SubmitClosurePanel({
   const [summary, setSummary] = useState('');
 
   // This department submits its OWN CAPA — the checks and the sent-back notice are about this
-  // department only; the other involved departments submit and are reviewed on their own.
-  const myDeptId = idOf(user?.departmentId);
+  // department only; the other involved departments submit and are reviewed on their own. An HOD may
+  // head more than one department, so resolve which one they are acting as on this incident.
+  const myDeptId = actingDepartmentId(user, incident);
   const myCapas = capas.filter((c) => idOf(c.ownerDepartmentId) === myDeptId);
   const checks = [
     { label: 'Your investigation completed', ok: investigation?.status === 'COMPLETED' },
@@ -223,7 +273,7 @@ export function SubmitClosurePanel({
           className={inputClass}
         />
       </div>
-      <Button busy={busy} disabled={!ready || !summary.trim()} onClick={() => run(() => api.post(`/incidents/${incident._id}/submit-closure`, { summary }))}>
+      <Button busy={busy} disabled={!ready || !summary.trim()} onClick={() => run(() => api.post(`/incidents/${incident._id}/submit-closure`, { summary, departmentId: myDeptId }))}>
         <Send className="w-4 h-4" /> Submit for review
       </Button>
       {error && <Notice tone="error">{error}</Notice>}

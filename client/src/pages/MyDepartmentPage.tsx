@@ -6,7 +6,7 @@ import { api } from '../lib/api';
 import { PageHeader } from '../components/ui/primitives';
 import IncidentTable from '../components/incident/IncidentTable';
 import { statusMeta } from '../lib/incidentMeta';
-import { StatTile, TabBar } from '../components/ui/listKit';
+import { FilterChips, StatTile, TabBar } from '../components/ui/listKit';
 
 // Statuses in which the incident is with the HOD, in workflow order
 const WORK_STATUSES = ['ASSIGNED', 'UNDER_INVESTIGATION', 'CAPA_IN_PROGRESS'];
@@ -14,8 +14,14 @@ const WORK_STATUSES = ['ASSIGNED', 'UNDER_INVESTIGATION', 'CAPA_IN_PROGRESS'];
 /** HOD: incidents Quality assigned to their department. */
 export default function MyDepartmentPage() {
   const [tab, setTab] = useState<'work' | 'review' | 'history'>('work');
+  // An HOD may head more than one department; 'all' spans every department they head.
+  const [dept, setDept] = useState<string>('all');
 
-  const current = useQuery({ queryKey: ['my-department'], queryFn: () => api.get('/incidents/my-department') });
+  const current = useQuery({
+    queryKey: ['my-department', dept],
+    queryFn: () => api.get('/incidents/my-department', { params: dept === 'all' ? {} : { departmentId: dept } }),
+  });
+  const departments: Array<{ id: string; name: string; code: string }> = (current.data as any)?.meta?.departments || [];
   // Everything the department has seen, including incidents it returned to Quality and closed ones
   const history = useQuery({
     queryKey: ['my-department-history'],
@@ -41,6 +47,14 @@ export default function MyDepartmentPage() {
         title="My Department's Incidents"
         description="Investigate each incident, write the RCA and CAPA, then submit it for Quality review. Return anything assigned to the wrong department."
       />
+
+      {departments.length > 1 && (
+        <FilterChips
+          value={dept}
+          onChange={setDept}
+          options={[{ key: 'all', label: 'All departments' }, ...departments.map((d) => ({ key: d.id, label: d.name }))]}
+        />
+      )}
 
       {tab === 'work' && toWork.length > 0 && (
         <div className="grid grid-cols-3 gap-2 sm:gap-4">

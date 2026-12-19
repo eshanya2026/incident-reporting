@@ -20,7 +20,7 @@ import { Department } from '../departments/department.model.js';
 import { AppError } from '../../common/errors/appError.js';
 import { sendSuccess } from '../../common/helpers/response.js';
 import { PERMISSIONS } from '../../common/enums/permissions.js';
-import { hasPermission } from '../../common/helpers/incidentAccess.js';
+import { departmentIdsOf, hasPermission } from '../../common/helpers/incidentAccess.js';
 import { JwtPayload } from '../auth/auth.utils.js';
 import { logger } from '../../config/logger.js';
 import { env } from '../../config/env.js';
@@ -51,9 +51,12 @@ const resolveScope = async (user: JwtPayload, departmentId?: string): Promise<In
     return departmentId ? deptScope(departmentId) : { kind: 'HOSPITAL' };
   }
   if (hasPermission(user, PERMISSIONS.INSIGHTS_VIEW_DEPARTMENT)) {
-    // Department-level access only ever sees the user's own department, whatever is asked for
-    if (!user.departmentId) throw AppError.badRequest('Your account has no department');
-    return deptScope(user.departmentId);
+    // Department-level access only ever sees departments the user heads (they may head more than
+    // one): a requested one they head, otherwise their home department.
+    const headed = departmentIdsOf(user);
+    if (headed.length === 0) throw AppError.badRequest('Your account has no department');
+    if (departmentId && headed.includes(departmentId)) return deptScope(departmentId);
+    return deptScope(user.departmentId && headed.includes(user.departmentId) ? user.departmentId : headed[0]);
   }
   throw AppError.forbidden('You do not have access to AI Insights');
 };

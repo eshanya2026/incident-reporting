@@ -7,6 +7,7 @@ import { toast } from '../../../store/useToastStore';
 import { openAttachment, uploadFile } from '../../../lib/files';
 import { errorMessage } from '../../../lib/useAction';
 import { useAuthStore } from '../../../store/useAuthStore';
+import { actingDepartmentId } from '../../../lib/rbac';
 
 const idOf = (v: any): string | undefined => (v ? (v._id ?? v).toString() : undefined);
 
@@ -41,12 +42,14 @@ export default function CapaSection({
 }) {
   const { run, busy, error } = useAction(incident._id);
   const user = useAuthStore((state) => state.user);
-  const myCapas = capas.filter((c) => idOf(c.ownerDepartmentId) === idOf(user?.departmentId));
+  // The department this user is acting as on this incident (an HOD may head more than one).
+  const myDeptId = actingDepartmentId(user, incident);
+  const myCapas = capas.filter((c) => idOf(c.ownerDepartmentId) === myDeptId);
   const multiDept = (incident.notifiedDepartmentIds?.length || 0) > 0;
   const myDeptName =
-    idOf(incident.departmentId) === idOf(user?.departmentId)
+    idOf(incident.departmentId) === myDeptId
       ? incident.departmentId?.name
-      : incident.notifiedDepartmentIds?.find((d: any) => idOf(d) === idOf(user?.departmentId))?.name;
+      : incident.notifiedDepartmentIds?.find((d: any) => idOf(d) === myDeptId)?.name;
 
   const existingCA = myCapas.find((c) => c.type === 'CORRECTIVE')?.action || '';
   const existingPA = myCapas.find((c) => c.type === 'PREVENTIVE')?.action || '';
@@ -105,6 +108,7 @@ export default function CapaSection({
         correctiveAction: ca.trim(),
         preventiveAction: pa.trim(),
         evidence: evidenceFiles.map((f) => f._id),
+        departmentId: myDeptId,
       })
     );
     if (ok) {

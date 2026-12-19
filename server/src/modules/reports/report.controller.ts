@@ -7,7 +7,7 @@ import '../departments/department.model.js';
 import '../locations/location.model.js';
 import '../categories/category.model.js';
 import { sendSuccess } from '../../common/helpers/response.js';
-import { hasPermission, incidentScopeFilter } from '../../common/helpers/incidentAccess.js';
+import { departmentIdsOf, hasPermission, incidentScopeFilter } from '../../common/helpers/incidentAccess.js';
 import { canSeeReporterOf, REPORTER_CONFIDENTIAL_LABEL } from '../../common/helpers/reporterPrivacy.js';
 import { PERMISSIONS } from '../../common/enums/permissions.js';
 import { logActivity } from '../audit/audit.service.js';
@@ -190,9 +190,17 @@ export const getCapaRegisterReport = async (req: Request, res: Response, next: N
     const query: any = {};
     if (q.status) query.status = q.status;
     if (q.ownerDepartmentId) query.ownerDepartmentId = q.ownerDepartmentId;
-    // Department-level viewers only get their own department's CAPAs
+    // Department-level viewers only get CAPAs of departments they head (they may head more than one):
+    // a requested one they head, otherwise all of them.
     if (!hasPermission(req.user, PERMISSIONS.REPORT_VIEW_ALL)) {
-      query.ownerDepartmentId = req.user?.departmentId;
+      const set = departmentIdsOf(req.user);
+      if (q.ownerDepartmentId && set.includes(q.ownerDepartmentId)) {
+        query.ownerDepartmentId = q.ownerDepartmentId;
+      } else if (set.length) {
+        query.ownerDepartmentId = { $in: set };
+      } else {
+        query.ownerDepartmentId = req.user?.departmentId;
+      }
     }
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);

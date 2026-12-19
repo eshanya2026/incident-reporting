@@ -8,7 +8,7 @@ import { Location } from '../locations/location.model.js';
 import { User } from '../users/user.model.js';
 import { sendSuccess } from '../../common/helpers/response.js';
 import { AppError } from '../../common/errors/appError.js';
-import { hasPermission } from '../../common/helpers/incidentAccess.js';
+import { departmentIdsOf, hasPermission } from '../../common/helpers/incidentAccess.js';
 import { PERMISSIONS } from '../../common/enums/permissions.js';
 import { canSeeReporter } from '../../common/helpers/reporterPrivacy.js';
 
@@ -76,7 +76,8 @@ export const getDashboardOverview = async (req: Request, res: Response, next: Ne
   try {
     const user = req.user!;
     const hospitalWide = hasPermission(user, PERMISSIONS.INCIDENT_READ_ALL);
-    if (!hospitalWide && !user.departmentId) {
+    const headedIds = departmentIdsOf(user);
+    if (!hospitalWide && headedIds.length === 0) {
       throw AppError.badRequest('Your account has no department');
     }
 
@@ -88,9 +89,20 @@ export const getDashboardOverview = async (req: Request, res: Response, next: Ne
     const now = new Date();
     const since = months ? new Date(now.getFullYear(), now.getMonth() - months + 1, 1) : null;
 
-    const deptId = hospitalWide ? null : new mongoose.Types.ObjectId(user.departmentId);
-    const scope: Record<string, any> = deptId ? { departmentId: deptId } : {};
-    const capaScope: Record<string, any> = deptId ? { ownerDepartmentId: deptId } : {};
+    // An HOD may head more than one department. By default their dashboard spans all of them;
+    // ?departmentId= drills into one they head. Quality/Admin (hospital-wide) have no scope.
+    let scopeIds: mongoose.Types.ObjectId[] | null = null;
+    if (!hospitalWide) {
+      const only = typeof req.query.departmentId === 'string' ? req.query.departmentId : undefined;
+      if (only && !headedIds.includes(only)) {
+        throw AppError.forbidden('You do not head that department');
+      }
+      scopeIds = (only ? [only] : headedIds).map((id) => new mongoose.Types.ObjectId(id));
+    }
+    const scope: Record<string, any> = scopeIds ? { departmentId: { $in: scopeIds } } : {};
+    const capaScope: Record<string, any> = scopeIds ? { ownerDepartmentId: { $in: scopeIds } } : {};
+    // The header shows a single department only when exactly one is in scope (one-dept HOD, or a drill-in).
+    const singleDeptId = scopeIds && scopeIds.length === 1 ? scopeIds[0] : null;
     const inPeriod = (field: string) => (since ? { [field]: { $gte: since } } : {});
 
     // ---------- Right now ----------
@@ -99,7 +111,7 @@ export const getDashboardOverview = async (req: Request, res: Response, next: Ne
       hospitalWide ? Incident.findOne({ status: 'SUBMITTED' }).sort({ reportedAt: 1 }).select('reportedAt') : null,
       Incident.findOne({ ...scope, status: 'PENDING_QUALITY_REVIEW' }).sort({ 'closureSubmission.at': 1 }).select('closureSubmission.at'),
       Incident.countDocuments({ ...scope, status: 'CAPA_IN_PROGRESS', 'qualityReviews.decision': 'RETURNED' }),
-      deptId ? Department.findById(deptId).select('name code').lean() : null,
+      singleDeptId ? Department.findById(singleDeptId).select('name code').lean() : null,
     ]);
     const byStatus: Record<string, number> = Object.fromEntries(OPEN_STATUSES.map((s) => [s, 0]));
     statusCounts.forEach((s) => (byStatus[s._id] = s.count));
@@ -410,11 +422,18 @@ export const getDashboardOverview = async (req: Request, res: Response, next: Ne
       .sort((a, b) => b.count - a.count)
       .slice(0, 10);
 
+    // The departments this HOD heads, so the client can offer a switcher (All / each department).
+    const headedDepartments = hospitalWide
+      ? []
+      : await Department.find({ _id: { $in: headedIds } }).select('name code').sort({ name: 1 }).lean();
+
     sendSuccess(
       res,
       {
         scope: hospitalWide ? 'HOSPITAL' : 'DEPARTMENT',
         department: currentDept ? { _id: currentDept._id, name: currentDept.name, code: (currentDept as any).code } : null,
+        departments: headedDepartments.map((d) => ({ id: d._id.toString(), name: d.name, code: (d as any).code })),
+        selectedDepartmentId: singleDeptId ? singleDeptId.toString() : null,
         period,
         since,
         now: {

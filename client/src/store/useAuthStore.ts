@@ -6,7 +6,10 @@ export interface UserProfile {
   name: string;
   email?: string;
   username: string;
+  /** Home/primary department. */
   departmentId?: string;
+  /** Every department this user heads (an HOD may head more than one). */
+  departmentIds?: string[];
   designation?: string;
   roles: string[];
   permissions: string[];

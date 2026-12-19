@@ -21,24 +21,80 @@ const idOf = (value: any): string | undefined => {
 export const hasPermission = (user: JwtPayload | undefined, permission: string): boolean =>
   Boolean(user?.permissions?.includes(permission));
 
-/** The incident is currently assigned to the user's department. */
-export const isResponsibleDepartment = (user: JwtPayload | undefined, incident: IIncident): boolean =>
-  Boolean(user?.departmentId) && idOf(incident.departmentId) === user?.departmentId;
+/**
+ * The department(s) the user heads. An HOD may head more than one; the authenticate middleware
+ * sets `departmentIds` from the database. Falls back to the single home department when that set
+ * is absent (older paths, non-HODs), so a one-department HOD behaves exactly as before.
+ */
+export const departmentIdsOf = (user: JwtPayload | undefined): string[] => {
+  if (!user) return [];
+  if (user.departmentIds && user.departmentIds.length) return user.departmentIds;
+  return user.departmentId ? [user.departmentId] : [];
+};
 
-/** The incident currently lists the user's department as an involved department. */
-export const isInvolvedDepartment = (user: JwtPayload | undefined, incident: IIncident): boolean =>
-  Boolean(user?.departmentId) &&
-  (incident.notifiedDepartmentIds || []).some((d: any) => idOf(d) === user?.departmentId);
+/** The departments of this incident (its lead plus every involved department). */
+const incidentDepartmentIds = (incident: IIncident): string[] =>
+  [idOf(incident.departmentId), ...(incident.notifiedDepartmentIds || []).map((d: any) => idOf(d))].filter(
+    Boolean
+  ) as string[];
 
-/** The incident is, or was at some point, assigned to the user's department. */
-const wasAssignedToDepartment = (user: JwtPayload | undefined, incident: IIncident): boolean =>
-  isResponsibleDepartment(user, incident) ||
-  (incident.notifiedDepartmentIds || []).some((d: any) => idOf(d) === user?.departmentId) ||
-  (incident.assignments || []).some(
-    (a) =>
-      idOf(a.departmentId) === user?.departmentId ||
-      (a.notifiedDepartmentIds || []).some((d: any) => idOf(d) === user?.departmentId)
+/** Departments the user heads that are part of this incident (lead or involved). */
+export const actingDepartmentsOf = (user: JwtPayload | undefined, incident: IIncident): string[] => {
+  const headed = new Set(departmentIdsOf(user));
+  if (headed.size === 0) return [];
+  return [...new Set(incidentDepartmentIds(incident).filter((d) => headed.has(d)))];
+};
+
+/**
+ * The single department the user is acting as on this incident. If they head exactly one of the
+ * incident's departments, that one is used. If they head several of them, `requested` must name
+ * which — a missing or invalid choice is rejected, so an action never runs against the wrong
+ * department. A one-department HOD is unaffected: their only department resolves automatically.
+ */
+export const resolveActingDepartment = (
+  user: JwtPayload | undefined,
+  incident: IIncident,
+  requested?: string
+): string => {
+  const candidates = actingDepartmentsOf(user, incident);
+  if (requested) {
+    if (!candidates.includes(requested)) {
+      throw AppError.forbidden('You do not head that department on this incident');
+    }
+    return requested;
+  }
+  if (candidates.length === 1) return candidates[0];
+  if (candidates.length === 0) {
+    throw AppError.forbidden('Only the HOD of a department handling this incident can do this');
+  }
+  throw AppError.badRequest(
+    'You head more than one department on this incident — choose which one you are acting for'
   );
+};
+
+/** The incident is currently assigned to a department the user heads. */
+export const isResponsibleDepartment = (user: JwtPayload | undefined, incident: IIncident): boolean => {
+  const set = departmentIdsOf(user);
+  return set.length > 0 && set.includes(idOf(incident.departmentId) ?? '');
+};
+
+/** The incident currently lists a department the user heads as an involved department. */
+export const isInvolvedDepartment = (user: JwtPayload | undefined, incident: IIncident): boolean => {
+  const set = new Set(departmentIdsOf(user));
+  return set.size > 0 && (incident.notifiedDepartmentIds || []).some((d: any) => set.has(idOf(d) ?? ''));
+};
+
+/** The incident is, or was at some point, assigned to a department the user heads. */
+const wasAssignedToDepartment = (user: JwtPayload | undefined, incident: IIncident): boolean => {
+  const set = new Set(departmentIdsOf(user));
+  if (set.size === 0) return false;
+  const has = (v: any) => set.has(idOf(v) ?? '');
+  return (
+    has(incident.departmentId) ||
+    (incident.notifiedDepartmentIds || []).some(has) ||
+    (incident.assignments || []).some((a) => has(a.departmentId) || (a.notifiedDepartmentIds || []).some(has))
+  );
+};
 
 /** The user was directly intimated (CC'd) on the incident. */
 const isIntimatedUser = (user: JwtPayload | undefined, incident: IIncident): boolean =>
@@ -78,12 +134,13 @@ export const incidentScopeFilter = (user: JwtPayload | undefined): Record<string
   if (!user) return { _id: null };
   if (hasPermission(user, PERMISSIONS.INCIDENT_READ_ALL)) return {};
   const or: Record<string, any>[] = [];
-  if (hasPermission(user, PERMISSIONS.INCIDENT_READ_ASSIGNED) && user.departmentId) {
+  const deptSet = departmentIdsOf(user);
+  if (hasPermission(user, PERMISSIONS.INCIDENT_READ_ASSIGNED) && deptSet.length) {
     or.push(
-      { departmentId: user.departmentId },
-      { notifiedDepartmentIds: user.departmentId },
-      { 'assignments.departmentId': user.departmentId },
-      { 'assignments.notifiedDepartmentIds': user.departmentId }
+      { departmentId: { $in: deptSet } },
+      { notifiedDepartmentIds: { $in: deptSet } },
+      { 'assignments.departmentId': { $in: deptSet } },
+      { 'assignments.notifiedDepartmentIds': { $in: deptSet } }
     );
   }
   if (hasPermission(user, PERMISSIONS.INCIDENT_READ_OWN)) {

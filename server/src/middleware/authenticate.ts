@@ -2,6 +2,8 @@ import { Request, Response, NextFunction } from 'express';
 import { AppError } from '../common/errors/appError.js';
 import { verifyAccessToken, JwtPayload } from '../modules/auth/auth.utils.js';
 import { User } from '../modules/users/user.model.js';
+import { Department } from '../modules/departments/department.model.js';
+import { PERMISSIONS } from '../common/enums/permissions.js';
 import { revokedMessage, sessionRevokedReason } from '../modules/audit/session.service.js';
 import { clientInfo, runWithContext } from '../common/context/requestContext.js';
 
@@ -59,12 +61,23 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
     const permissions = new Set<string>();
     roles.forEach((r) => (r.permissions || []).forEach((p) => permissions.add(p)));
 
+    // An HOD may head more than one department. The departments they head are derived fresh from
+    // the database (Department.hodUserId is the single source of truth), so a change takes effect on
+    // the next request. Only computed for users who read incidents by department assignment (HODs);
+    // everyone else falls back to their single home department where scoping needs it.
+    let departmentIds: string[] | undefined;
+    if (permissions.has(PERMISSIONS.INCIDENT_READ_ASSIGNED)) {
+      const headed = await Department.find({ hodUserId: user._id }).select('_id');
+      departmentIds = headed.map((d) => d._id.toString());
+    }
+
     req.user = {
       userId: user._id.toString(),
       username: user.username,
       roles: roles.map((r) => r.code),
       permissions: Array.from(permissions),
       departmentId: user.departmentId ? user.departmentId.toString() : undefined,
+      departmentIds,
       sid: payload.sid,
     };
     // Everything this request does (audit entries, WhatsApp sends...) knows who and which session

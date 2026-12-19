@@ -15,13 +15,38 @@ export const hasPermission = (user: UserProfile | null | undefined, permission: 
 export const hasAnyPermission = (user: UserProfile | null | undefined, permissions: string[]): boolean =>
   permissions.some((p) => hasPermission(user, p));
 
-export const isReceivingDepartment = (user: UserProfile | null | undefined, incident: any): boolean =>
-  Boolean(user?.departmentId) && idOf(incident?.departmentId) === idOf(user?.departmentId);
+/** Departments the user heads (an HOD may head more than one); falls back to the home department. */
+export const departmentIdsOf = (user: UserProfile | null | undefined): string[] => {
+  if (!user) return [];
+  if (user.departmentIds && user.departmentIds.length) return user.departmentIds;
+  return user.departmentId ? [user.departmentId] : [];
+};
 
-/** The incident lists the user's department as an involved department (co-works investigation and CAPA). */
-export const isInvolvedDepartment = (user: UserProfile | null | undefined, incident: any): boolean =>
-  Boolean(user?.departmentId) &&
-  (incident?.notifiedDepartmentIds || []).some((d: any) => idOf(d) === idOf(user?.departmentId));
+export const isReceivingDepartment = (user: UserProfile | null | undefined, incident: any): boolean => {
+  const set = departmentIdsOf(user);
+  return set.length > 0 && set.includes(idOf(incident?.departmentId) ?? '');
+};
+
+/** The incident lists a department the user heads as an involved department (co-works investigation and CAPA). */
+export const isInvolvedDepartment = (user: UserProfile | null | undefined, incident: any): boolean => {
+  const set = new Set(departmentIdsOf(user));
+  return set.size > 0 && (incident?.notifiedDepartmentIds || []).some((d: any) => set.has(idOf(d) ?? ''));
+};
+
+/**
+ * The department the user is acting as on this incident: the one they head that the incident is
+ * assigned to (the lead if they head it, otherwise an involved department). Falls back to the home
+ * department. Mirrors resolveActingDepartment on the server.
+ */
+export const actingDepartmentId = (user: UserProfile | null | undefined, incident: any): string | undefined => {
+  const set = new Set(departmentIdsOf(user));
+  const lead = idOf(incident?.departmentId);
+  if (lead && set.has(lead)) return lead;
+  const involved = (incident?.notifiedDepartmentIds || [])
+    .map((d: any) => idOf(d))
+    .find((d: string | undefined) => d !== undefined && set.has(d));
+  return involved ?? user?.departmentId;
+};
 
 /** The responsible department, or a department marked as involved — both work the incident together. */
 export const isWorkingDepartment = (user: UserProfile | null | undefined, incident: any): boolean =>

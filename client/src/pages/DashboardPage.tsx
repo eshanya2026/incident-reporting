@@ -295,6 +295,8 @@ const PERIOD_OPTIONS: Array<{ key: '3m' | '6m' | '12m' | 'all'; label: string; s
 export default function DashboardPage() {
   const user = useAuthStore((state) => state.user);
   const [period, setPeriod] = useState<'3m' | '6m' | '12m' | 'all'>('12m');
+  // An HOD may head more than one department; 'all' aggregates across every department they head.
+  const [dept, setDept] = useState<string>('all');
 
   const isHospitalWide = hasPermission(user, 'incident.read_all');
   // Reporter confidentiality: only Quality, Admin and Super Admin see who reports
@@ -303,12 +305,15 @@ export default function DashboardPage() {
   const canReport = hasPermission(user, 'incident.create');
 
   const { data, isLoading, refetch, isFetching } = useQuery({
-    queryKey: ['dashboard-overview', period],
-    queryFn: () => api.get(`/dashboard/overview?period=${period}`),
+    queryKey: ['dashboard-overview', period, dept],
+    queryFn: () => api.get(`/dashboard/overview?period=${period}${dept !== 'all' ? `&departmentId=${dept}` : ''}`),
     staleTime: 30_000,
   });
 
   const overview = (data as any)?.data;
+  const headedDepartments: Array<{ id: string; name: string; code: string }> = overview?.departments || [];
+  // Header label: the single department in scope, else "All Departments" for a multi-department HOD.
+  const hodScopeLabel = overview?.department?.name || (headedDepartments.length > 1 ? 'All Departments' : 'Department');
   const nowStats = overview?.now || {
     byStatus: {},
     open: 0,
@@ -441,13 +446,11 @@ export default function DashboardPage() {
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#E8C988] text-[11px] sm:text-[12.5px] font-bold tracking-wide uppercase mb-2.5 sm:mb-3">
             <span className="w-1.5 h-1.5 rounded-full bg-[#D4A954]"></span>
             <span>
-              {isHod
-                ? `${overview?.department?.name || 'Department'} Incident Tracking`
-                : 'Hospital-Wide Safety & Compliance Overview'}
+              {isHod ? `${hodScopeLabel} Incident Tracking` : 'Hospital-Wide Safety & Compliance Overview'}
             </span>
           </div>
           <h2 className="text-xl sm:text-[28px] font-bold tracking-tight text-white leading-tight">
-            {isHod ? `${overview?.department?.name || 'Department'} Safety Dashboard` : 'Quality & Incident Analytics Dashboard'}
+            {isHod ? `${hodScopeLabel} Safety Dashboard` : 'Quality & Incident Analytics Dashboard'}
           </h2>
           <p className="text-[13px] sm:text-sm text-slate-300/80 mt-1.5 leading-relaxed">
             {isHod
@@ -456,8 +459,27 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        {/* Right Controls: Period Selector & Refresh */}
+        {/* Right Controls: Department Switcher (multi-dept HODs), Period Selector & Refresh */}
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
+          {isHod && headedDepartments.length > 1 && (
+            <div className="flex-1 sm:flex-none inline-flex flex-wrap p-1 bg-black/25 border border-white/15 rounded-xl backdrop-blur-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+              {[{ id: 'all', name: 'All' }, ...headedDepartments].map((d) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => setDept(d.id)}
+                  aria-pressed={dept === d.id}
+                  className={`px-2 sm:px-3 py-1.5 text-xs font-semibold whitespace-nowrap rounded-lg transition duration-150 cursor-pointer ${
+                    dept === d.id
+                      ? 'bg-gradient-to-b from-white to-[#FBF1E3] text-[#5C1A22] ring-1 ring-[#D4A954]/70 shadow-[0_4px_12px_-4px_rgba(0,0,0,0.55)]'
+                      : 'text-slate-300 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  {d.name}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="flex-1 sm:flex-none grid grid-cols-4 sm:inline-flex p-1 bg-black/25 border border-white/15 rounded-xl backdrop-blur-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
             {PERIOD_OPTIONS.map((opt) => (
               <button

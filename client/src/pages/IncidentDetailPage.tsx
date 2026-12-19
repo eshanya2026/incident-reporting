@@ -7,8 +7,8 @@ import { api } from '../lib/api';
 import { trackActivity } from '../lib/activityTracker';
 import { useAuthStore } from '../store/useAuthStore';
 import { toast } from '../store/useToastStore';
-import { hasPermission, homePath, isWorkingDepartment } from '../lib/rbac';
-import { PRIORITY_COLOR, PRIORITY_META, SEVERITY_META, WORKFLOW_STEPS, idOf } from '../lib/incidentMeta';
+import { actingDepartmentId, hasPermission, homePath, isWorkingDepartment } from '../lib/rbac';
+import { PRIORITY_COLOR, PRIORITY_META, SEVERITY_META, WORKFLOW_STEPS } from '../lib/incidentMeta';
 import { errorMessage } from '../lib/useAction';
 import { Card, Field, Notice } from '../components/ui/primitives';
 import { ConfidentialReporter, SeverityBadge, StatusBadge } from '../components/incident/Badges';
@@ -20,7 +20,7 @@ import RcaSection from '../components/incident/detail/RcaSection';
 import CapaSection from '../components/incident/detail/CapaSection';
 import DepartmentComparisonSection from '../components/incident/detail/DepartmentComparisonSection';
 import { HistorySection, ReportDetails } from '../components/incident/detail/ReportSections';
-import { HodAssignedPanel, StaffResponsePanel, SubmitClosurePanel, WaitingNotice, RcaMeetingPanel } from '../components/incident/detail/WorkflowPanels';
+import { HodAssignedPanel, ReturnToQualityPanel, StaffResponsePanel, SubmitClosurePanel, WaitingNotice, RcaMeetingPanel } from '../components/incident/detail/WorkflowPanels';
 import { showInViewer } from '../components/ui/FileViewer';
 
 const INVESTIGATION_STAGES = ['UNDER_INVESTIGATION', 'CAPA_IN_PROGRESS', 'PENDING_QUALITY_REVIEW', 'RCA_REQUESTED', 'CLOSED'];
@@ -129,7 +129,8 @@ export default function IncidentDetailPage() {
   // departmentProgress (from the server) gives every involved department's current stage; this user's
   // own department's stage drives what they can edit, submit, or only view.
   const departmentProgress: any[] = incident.departmentProgress || [];
-  const myDeptId = idOf(user?.departmentId);
+  // The department this user is acting as on this incident (an HOD may head more than one).
+  const myDeptId = actingDepartmentId(user, incident);
   const myStage: string | undefined = departmentProgress.find((p) => p.departmentId === myDeptId)?.stage;
   const anyUnderReview = departmentProgress.some((p) => p.stage === 'UNDER_REVIEW');
   const allDepartmentsAccepted =
@@ -162,6 +163,7 @@ export default function IncidentDetailPage() {
     myCapaAccepted ||
     actions.includes('REVIEW_ACCEPT') ||
     workEditable ||
+    actions.includes('RETURN_TO_QUALITY') ||
     (isRcaRequested && canPerformRca);
 
   // Quality/Admin/RCA Head: not working the incident directly, so they get the side-by-side
@@ -341,6 +343,11 @@ export default function IncidentDetailPage() {
         {actions.includes('ASSIGN') && <QualityTriagePanel incident={incident} />}
         {actions.includes('RESPOND_INFO') && <StaffResponsePanel incident={incident} />}
         {actions.includes('START_INVESTIGATION') && <HodAssignedPanel incident={incident} />}
+        {/* Mid-work: the responsible HOD can still hand a wrongly-assigned incident back to Quality
+            (discards the investigation & CAPA). The fresh-assign panel already offers this itself. */}
+        {actions.includes('RETURN_TO_QUALITY') && !actions.includes('START_INVESTIGATION') && (
+          <ReturnToQualityPanel incident={incident} />
+        )}
         {(isRcaRequested || incident.rcaSubmittedAt) && canPerformRca && <RcaMeetingPanel incident={incident} />}
         {!hasActionPanel && <WaitingNotice incident={incident} isStaff={isStaff} />}
 

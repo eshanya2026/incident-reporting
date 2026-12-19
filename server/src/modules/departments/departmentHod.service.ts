@@ -33,9 +33,20 @@ const roleId = async (code: string): Promise<mongoose.Types.ObjectId> => {
  * Their name stays on everything they did.
  */
 export const stepDownFormerHod = async (userId: Id): Promise<void> => {
-  if (await Department.exists({ hodUserId: userId })) return;
   const user = await User.findById(userId);
   if (!user) return;
+  const headed = await Department.find({ hodUserId: userId }).select('_id');
+  if (headed.length > 0) {
+    // Still heads at least one department, so keeps the HOD role. If the department just removed was
+    // their home department, repoint home to one they still head, so it stays valid.
+    const homeStillHeaded =
+      user.departmentId && headed.some((d) => (d._id as mongoose.Types.ObjectId).equals(user.departmentId as any));
+    if (!homeStillHeaded) {
+      user.departmentId = headed[0]._id as any;
+      await user.save();
+    }
+    return;
+  }
   const hodRoleId = await roleId(ROLE_CODES.HOD);
   if (!user.roles.some((r) => r.toString() === hodRoleId.toString())) return;
 
@@ -72,16 +83,16 @@ export const changeDepartmentHod = async (
     const user = await User.findById(newHodId);
     if (!user || user.status !== 'ACTIVE') throw AppError.badRequest('Choose an active user as HOD');
 
-    const otherDept = await Department.findOne({ hodUserId: user._id, _id: { $ne: dept._id } }).select('name');
-    if (otherDept) {
-      throw AppError.conflict(`${user.name} is already the HOD of ${otherDept.name}. Remove them there first.`);
-    }
+    // A person may head more than one department, so heading another is allowed (not a conflict).
+    const alsoHeadsAnother = await Department.exists({ hodUserId: user._id, _id: { $ne: dept._id } });
 
     const [hodRoleId, staffRoleId] = await Promise.all([roleId(ROLE_CODES.HOD), roleId(ROLE_CODES.STAFF)]);
     const roles = user.roles.filter((r) => r.toString() !== staffRoleId.toString());
     if (!roles.some((r) => r.toString() === hodRoleId.toString())) roles.push(hodRoleId);
     user.roles = roles as any;
-    user.departmentId = dept._id as any;
+    // Their home department is set when they take on their first department and left unchanged when a
+    // further one is added — they keep one home department even while heading several.
+    if (!alsoHeadsAnother || !user.departmentId) user.departmentId = dept._id as any;
     if (!user.designation?.trim()) user.designation = `HOD - ${dept.name}`;
     await user.save();
 

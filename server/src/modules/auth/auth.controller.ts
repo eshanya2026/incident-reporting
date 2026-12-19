@@ -175,6 +175,11 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
     const accessToken = generateAccessToken(jwtPayload);
     const refreshToken = generateRefreshToken(jwtPayload);
 
+    // Every department this user heads (an HOD may head more than one), so the client can tell which
+    // department it is acting as on each incident.
+    const headedDepartments = await Department.find({ hodUserId: user._id }).select('_id');
+    const departmentIds = headedDepartments.map((d) => d._id.toString());
+
     // Set Refresh Token HTTP-only cookie
     res.cookie('refreshToken', refreshToken, {
       httpOnly: true,
@@ -194,6 +199,7 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
           email: user.email,
           username: user.username,
           departmentId: user.departmentId,
+          departmentIds,
           designation: user.designation,
           roles: roleCodes,
           permissions,
@@ -313,6 +319,8 @@ export const getMe = async (req: Request, res: Response, next: NextFunction): Pr
       }
     });
 
+    const headedDepartments = await Department.find({ hodUserId: user._id }).select('_id');
+
     const userProfile = {
       id: user._id,
       employeeId: user.employeeId,
@@ -320,6 +328,7 @@ export const getMe = async (req: Request, res: Response, next: NextFunction): Pr
       email: user.email,
       username: user.username,
       departmentId: (user.departmentId as any)?._id?.toString() || undefined,
+      departmentIds: headedDepartments.map((d) => d._id.toString()),
       department: user.departmentId,
       designation: user.designation,
       whatsappNumber: user.whatsappNumber,

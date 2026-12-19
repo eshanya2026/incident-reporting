@@ -7,7 +7,7 @@ import { IncidentCategory } from '../categories/category.model.js';
 import { Department } from '../departments/department.model.js';
 import { Location } from '../locations/location.model.js';
 import { sendSuccess } from '../../common/helpers/response.js';
-import { hasPermission } from '../../common/helpers/incidentAccess.js';
+import { departmentIdsOf, hasPermission } from '../../common/helpers/incidentAccess.js';
 import { PERMISSIONS } from '../../common/enums/permissions.js';
 import { AppError } from '../../common/errors/appError.js';
 import { logActivity } from '../audit/audit.service.js';
@@ -42,8 +42,11 @@ const objectId = z.string().refine((v) => mongoose.isValidObjectId(v), 'Invalid 
 const scopeDepartment = (req: Request, requested?: string): string | null => {
   const user = req.user!;
   if (hasPermission(user, PERMISSIONS.REPORT_VIEW_ALL)) return requested || null;
-  if (!user.departmentId) throw AppError.badRequest('Your account has no department');
-  return String(user.departmentId);
+  // An HOD may head more than one department: a requested one they head, otherwise their home one.
+  const headed = departmentIdsOf(user);
+  if (headed.length === 0) throw AppError.badRequest('Your account has no department');
+  if (requested && headed.includes(requested)) return requested;
+  return user.departmentId && headed.includes(String(user.departmentId)) ? String(user.departmentId) : headed[0];
 };
 
 const loadRecords = async (departmentId: string | null, reportedBefore: Date, reportedFrom?: Date) => {

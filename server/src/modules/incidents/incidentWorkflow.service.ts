@@ -32,6 +32,7 @@ import {
   checkTransition,
 } from './incidentWorkflow.rules.js';
 import { expectedDepartmentIds, rollupWorkingStatus } from './incidentProgress.js';
+import { actingDepartmentsOf } from '../../common/helpers/incidentAccess.js';
 
 export interface WorkflowInput {
   /** Question, response, reason, summary or remarks, depending on the action. */
@@ -60,6 +61,9 @@ export interface WorkflowInput {
   riskRationale?: string;
   /** REVIEW_ACCEPT: Quality chose "Close anyway", skipping involved departments with no active HOD. */
   overrideSkipNoHod?: boolean;
+  /** HOD actions: which of the user's departments they are acting as on this incident. Needed only
+   *  when an HOD heads more than one of the incident's departments; otherwise resolved automatically. */
+  actingDepartmentId?: string;
 }
 
 export interface PerformParams {
@@ -118,6 +122,13 @@ const rollupIncidentStatus = (
   );
 };
 
+/** The department an HOD is acting as on an incident (see loadContext for the resolution order). */
+const resolveActorDepartment = (user: JwtPayload, acting: string[], requested?: string): string | undefined => {
+  if (requested && acting.includes(requested)) return requested;
+  if (acting.length === 1) return acting[0];
+  return user.departmentId;
+};
+
 const loadContext = async (incident: IIncident, user: JwtPayload, input: WorkflowInput) => {
   const [investigations, rca, rcaMeeting, capas] = await Promise.all([
     Investigation.find({ incidentId: incident._id }),
@@ -156,6 +167,11 @@ const loadContext = async (incident: IIncident, user: JwtPayload, input: Workflo
       .map((d) => String(d._id));
   }
 
+  // An HOD may head more than one of the incident's departments. Resolve which one they are acting
+  // as: an explicit (validated) choice, else the single department they head on this incident, else
+  // their home department (single-department HODs; unused for Quality, which heads none).
+  const actorDepartmentId = resolveActorDepartment(user, actingDepartmentsOf(user, incident), input.actingDepartmentId);
+
   const ctx: WorkflowContext = {
     incident: {
       status: incident.status,
@@ -166,7 +182,7 @@ const loadContext = async (incident: IIncident, user: JwtPayload, input: Workflo
       requiresRca: incident.requiresRca,
       requiresCapa: incident.requiresCapa,
     },
-    actor: { userId: user.userId, roles: user.roles || [], departmentId: user.departmentId },
+    actor: { userId: user.userId, roles: user.roles || [], departmentId: actorDepartmentId },
     investigations: investigations.map((i) => ({
       departmentId: idOf(i.departmentId)!,
       status: i.status,
@@ -188,7 +204,7 @@ const loadContext = async (incident: IIncident, user: JwtPayload, input: Workflo
     },
   };
 
-  return { ctx, investigations, capas, assignHodId, departmentsWithoutHod };
+  return { ctx, investigations, capas, assignHodId, departmentsWithoutHod, actorDepartmentId };
 };
 
 export class IncidentWorkflowService {
@@ -206,7 +222,11 @@ export class IncidentWorkflowService {
       throw AppError.notFound('Incident record not found');
     }
 
-    const { ctx, investigations, capas, assignHodId, departmentsWithoutHod } = await loadContext(incident, user, input);
+    const { ctx, investigations, capas, assignHodId, departmentsWithoutHod, actorDepartmentId } = await loadContext(
+      incident,
+      user,
+      input
+    );
 
     const check = checkTransition(action, ctx);
     if (!check.ok) {
@@ -219,6 +239,8 @@ export class IncidentWorkflowService {
     const now = new Date();
     const actorId = new mongoose.Types.ObjectId(user.userId);
     const note = { by: actorId, at: now };
+    // RETURN_TO_QUALITY records how much work it discarded (for the audit log).
+    let returnDiscarded: { investigations: number; capas: number } | undefined;
 
     switch (action) {
       case 'REQUEST_INFO':
@@ -308,7 +330,7 @@ export class IncidentWorkflowService {
         break;
       }
 
-      case 'RETURN_TO_QUALITY':
+      case 'RETURN_TO_QUALITY': {
         incident.hodReturns.push({ reason: text!, ...note });
         incident.departmentId = undefined;
         incident.assignedHod = undefined;
@@ -316,11 +338,22 @@ export class IncidentWorkflowService {
         incident.actionDueAt = undefined;
         incident.notifiedDepartmentIds = [];
         incident.intimatedUserIds = [];
+        // The work so far was for the wrong department, so discard it: Quality re-triages a clean
+        // incident. The reason stays in hodReturns and the audit log records what was discarded.
+        const [invResult, capaResult] = await Promise.all([
+          Investigation.deleteMany({ incidentId: incident._id }),
+          Capa.deleteMany({ incidentId: incident._id }),
+          RootCauseAnalysis.deleteMany({ incidentId: incident._id }),
+        ]);
+        incident.departmentReviews = [] as any;
+        incident.closureSubmission = undefined;
+        returnDiscarded = { investigations: invResult.deletedCount ?? 0, capas: capaResult.deletedCount ?? 0 };
         break;
+      }
 
       case 'START_INVESTIGATION': {
         // One investigation record per department (lead or involved) — each starts their own.
-        const myDepartmentId = user.departmentId ? new mongoose.Types.ObjectId(user.departmentId) : incident.departmentId;
+        const myDepartmentId = actorDepartmentId ? new mongoose.Types.ObjectId(actorDepartmentId) : incident.departmentId;
         const alreadyStarted = investigations.some((i) => idOf(i.departmentId) === idOf(myDepartmentId));
         if (!alreadyStarted) {
           const dueDate = new Date(now);
@@ -339,7 +372,7 @@ export class IncidentWorkflowService {
 
       case 'SUBMIT_CLOSURE': {
         // A department submits its OWN CAPA for review — it enters the review lane as SUBMITTED.
-        const dept = user.departmentId ? new mongoose.Types.ObjectId(user.departmentId) : incident.departmentId!;
+        const dept = actorDepartmentId ? new mongoose.Types.ObjectId(actorDepartmentId) : incident.departmentId!;
         upsertDepartmentReview(incident, dept, { stage: 'SUBMITTED', summary: text, submittedBy: actorId, submittedAt: now });
         incident.closureSubmission = { summary: text!, ...note };
         break;
@@ -477,6 +510,7 @@ export class IncidentWorkflowService {
         ...(action === 'REVIEW_ACCEPT' && input.overrideSkipNoHod
           ? { closedSkippingNoHodDepartments: departmentsWithoutHod }
           : {}),
+        ...(action === 'RETURN_TO_QUALITY' && returnDiscarded ? { discarded: returnDiscarded } : {}),
       },
       req,
     });
@@ -508,6 +542,11 @@ export class IncidentWorkflowService {
 
   /** Workflow actions this user can attempt on the incident right now (gates are checked on submit). */
   static availableActions(incident: IIncident, user: JwtPayload): WorkflowAction[] {
+    // Act as a department this user heads on this incident, so an HOD who heads one of the involved
+    // (not lead) departments still sees their actions. Which one does not matter here — gates are
+    // checked on submit — so the first is enough when they head several.
+    const acting = actingDepartmentsOf(user, incident);
+    const actorDepartmentId = acting.length ? acting[0] : user.departmentId;
     return availableActions({
       incident: {
         status: incident.status,
@@ -517,7 +556,7 @@ export class IncidentWorkflowService {
         requiresRca: incident.requiresRca,
         requiresCapa: incident.requiresCapa,
       },
-      actor: { userId: user.userId, roles: user.roles || [], departmentId: user.departmentId },
+      actor: { userId: user.userId, roles: user.roles || [], departmentId: actorDepartmentId },
       capas: [],
     });
   }
