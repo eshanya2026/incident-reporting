@@ -141,11 +141,13 @@ describe.skipIf(!MONGO_URI)('notifications (MongoDB)', () => {
     expect(await received()).toEqual({ quality1: ['INCIDENT_SUBMIT_CLOSURE'], quality2: ['INCIDENT_SUBMIT_CLOSURE'] });
 
     await Notification.deleteMany({});
-    await perform(incident, 'REVIEW_RETURN', quality, { text: 'More evidence' });
+    await perform(incident, 'REVIEW_RETURN', quality, { text: 'More evidence', departmentIds: [ids.dept.toString()] });
     expect(await received()).toEqual({ hod: ['INCIDENT_REVIEW_RETURN'] });
 
     await Capa.updateOne({ _id: capa._id }, { status: 'DONE' });
     await perform(incident, 'SUBMIT_CLOSURE', hod, { text: 'Evidence added' });
+    // Quality accepts the department's CAPA first, then closes the incident
+    await perform(incident, 'REVIEW_ACCEPT_DEPT', quality, { text: 'Effective', departmentIds: [ids.dept.toString()] });
     await Notification.deleteMany({});
     await perform(incident, 'REVIEW_ACCEPT', quality, { text: 'Effective', riskLikelihood: 2, riskSeverity: 3 });
     expect(await received()).toEqual({ staff: ['INCIDENT_REVIEW_ACCEPT'], hod: ['INCIDENT_REVIEW_ACCEPT'] });

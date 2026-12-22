@@ -4,7 +4,7 @@ import { logger } from '../../config/logger.js';
 // AI client for the Insights page. AI_PROVIDER picks Gemini (Google's API directly) or OpenRouter
 // (OpenAI-compatible, any model). Only the server ever holds the key. Each request tries the main
 // model first, then each fallback model in order, so one model's quota running out or an outage
-// doesn't take the feature down.
+// doesn't take the feature down. With Gemini as the provider, OpenRouter is the last resort.
 
 /** Main model first, then fallbacks (comma-separated), without duplicates. */
 export const modelChain = (primary: string, fallbacks: string): string[] =>
@@ -19,6 +19,21 @@ export const activeAi = (): { provider: 'gemini' | 'openrouter'; key: string; mo
         models: modelChain(env.OPENROUTER_MODEL, env.OPENROUTER_FALLBACK_MODELS),
       }
     : { provider: 'gemini', key: env.GEMINI_API_KEY, model: env.GEMINI_MODEL, models: modelChain(env.GEMINI_MODEL, env.GEMINI_FALLBACK_MODELS) };
+
+/**
+ * Every model to try, in order: the active provider's own, then OpenRouter's as an automatic backup
+ * when Gemini is the main provider and an OpenRouter key is set (blank key = no backup).
+ */
+export const attemptChain = (): Array<{ provider: 'gemini' | 'openrouter'; key: string; model: string }> => {
+  const { provider, key, models } = activeAi();
+  const chain = models.map((model) => ({ provider, key, model }));
+  if (provider === 'gemini' && env.OPENROUTER_API_KEY) {
+    for (const model of modelChain(env.OPENROUTER_MODEL, env.OPENROUTER_FALLBACK_MODELS)) {
+      chain.push({ provider: 'openrouter', key: env.OPENROUTER_API_KEY, model });
+    }
+  }
+  return chain;
+};
 
 export const aiEnabled = (): boolean => Boolean(activeAi().key);
 
@@ -135,10 +150,17 @@ interface AiRequest {
 
 const noContent = (reason?: string) => new Error(`AI service returned no content${reason ? ` (${reason})` : ''}`);
 
+/** A provider path on its configured base URL (the provider itself, or a gateway in front of it). */
+const endpoint = (base: string, path: string): string => `${base.replace(/\/+$/, '')}${path}`;
+
+/** Google takes its own key header; a gateway takes its app password as a Bearer token and adds Google's key itself. */
+export const geminiAuthHeader = (base: string, key: string): Record<string, string> =>
+  new URL(base).hostname === 'generativelanguage.googleapis.com' ? { 'x-goog-api-key': key } : { Authorization: `Bearer ${key}` };
+
 const callGemini = async (req: AiRequest, key: string, model: string, signal: AbortSignal): Promise<string> => {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+  const res = await fetch(endpoint(env.GEMINI_BASE_URL, `/v1beta/models/${encodeURIComponent(model)}:generateContent`), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    headers: { 'Content-Type': 'application/json', ...geminiAuthHeader(env.GEMINI_BASE_URL, key) },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: req.system }] },
       contents: req.messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
@@ -169,7 +191,7 @@ const callGemini = async (req: AiRequest, key: string, model: string, signal: Ab
 };
 
 const callOpenRouter = async (req: AiRequest, key: string, model: string, signal: AbortSignal): Promise<string> => {
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+  const res = await fetch(endpoint(env.OPENROUTER_BASE_URL, '/v1/chat/completions'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -201,10 +223,11 @@ const callOpenRouter = async (req: AiRequest, key: string, model: string, signal
  * the last model's error is what surfaces if all of them fail.
  */
 const complete = async <T>(req: AiRequest, accept: (text: string) => T, timeoutMs = 90_000): Promise<{ value: T; model: string }> => {
-  const { provider, key, models } = activeAi();
-  const call = provider === 'openrouter' ? callOpenRouter : callGemini;
+  type Attempt = ReturnType<typeof attemptChain>[number];
+  const chain = attemptChain();
 
-  const tryModel = async (model: string, maxRetries: number): Promise<T> => {
+  const tryModel = async ({ provider, key, model }: Attempt, maxRetries: number): Promise<T> => {
+    const call = provider === 'openrouter' ? callOpenRouter : callGemini;
     for (let attempt = 0; ; attempt++) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -221,19 +244,20 @@ const complete = async <T>(req: AiRequest, accept: (text: string) => T, timeoutM
   };
 
   // Skip models known to be out of allowance; if every model is, try them all anyway (limits may have reset)
-  const available = models.filter((m) => !isCoolingDown(m));
-  const order = available.length ? available : models;
+  const available = chain.filter((a) => !isCoolingDown(a.model));
+  const order = available.length ? available : chain;
 
   let lastError: unknown;
-  for (const [i, model] of order.entries()) {
+  for (const [i, attempt] of order.entries()) {
+    const { model } = attempt;
     const isLast = i === order.length - 1;
     try {
       // Only the last option is retried; earlier ones hand over at once so a busy model costs one attempt
-      return { value: await tryModel(model, isLast ? RETRY_DELAYS_MS.length : 0), model };
+      return { value: await tryModel(attempt, isLast ? RETRY_DELAYS_MS.length : 0), model };
     } catch (err: any) {
       lastError = err;
       coolDown(model, err);
-      if (!isLast) logger.warn({ model, next: order[i + 1], reason: String(err?.message).slice(0, 200) }, '⚠️ AI model failed, falling back');
+      if (!isLast) logger.warn({ model, next: order[i + 1].model, reason: String(err?.message).slice(0, 200) }, '⚠️ AI model failed, falling back');
     }
   }
   throw lastError;

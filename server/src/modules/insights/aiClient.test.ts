@@ -31,7 +31,34 @@ describe('extractJson', () => {
 });
 
 import { afterEach, vi } from 'vitest';
-import { activeAi, generateJson, generateReply, isQuotaError, modelChain, quotaInfoFromGemini, msUntilPacificMidnight, resetCooldowns } from './aiClient.js';
+import { env } from '../../config/env.js';
+import { activeAi, attemptChain, geminiAuthHeader, generateJson, generateReply, isQuotaError, modelChain, quotaInfoFromGemini, msUntilPacificMidnight, resetCooldowns } from './aiClient.js';
+
+describe('API gateway', () => {
+  const original = { base: env.GEMINI_BASE_URL, key: env.GEMINI_API_KEY };
+  afterEach(() => {
+    env.GEMINI_BASE_URL = original.base;
+    env.GEMINI_API_KEY = original.key;
+    vi.unstubAllGlobals();
+    resetCooldowns();
+  });
+
+  it("uses Google's key header only for Google itself", () => {
+    expect(geminiAuthHeader('https://generativelanguage.googleapis.com', 'k')).toEqual({ 'x-goog-api-key': 'k' });
+    expect(geminiAuthHeader('https://gateway.test/gemini/app/api', 'k')).toEqual({ Authorization: 'Bearer k' });
+  });
+
+  it('sends Gemini requests to the gateway with the app password', async () => {
+    env.GEMINI_BASE_URL = 'https://gateway.test/gemini/app/api/';
+    env.GEMINI_API_KEY = 'app-password';
+    const fetchMock = vi.fn(async (_url: string, _init: any) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'hi' }] } }] })));
+    vi.stubGlobal('fetch', fetchMock);
+    await generateReply({ system: 's', messages: [{ role: 'user', content: 'q' }] });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`https://gateway.test/gemini/app/api/v1beta/models/${env.GEMINI_MODEL}:generateContent`);
+    expect(init.headers).toEqual({ 'Content-Type': 'application/json', Authorization: 'Bearer app-password' });
+  });
+});
 
 describe('modelChain', () => {
   it('puts the main model first and drops blanks and duplicates', () => {
@@ -101,6 +128,47 @@ describe('model fallback', () => {
     const res = await generateReply({ system: 's', messages: [{ role: 'user', content: 'q' }] });
     expect(res.value).toBe('quota reset');
     expect(calls[0]).toBe(first);
+  });
+});
+
+describe('OpenRouter backup', () => {
+  const originalKey = env.OPENROUTER_API_KEY;
+  afterEach(() => {
+    env.OPENROUTER_API_KEY = originalKey;
+    vi.unstubAllGlobals();
+    resetCooldowns();
+  });
+  const ask = () => generateReply({ system: 's', messages: [{ role: 'user', content: 'q' }] });
+  const fakeProviders = (geminiOk: boolean) => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: any) => {
+      const viaOpenRouter = url.includes('/chat/completions');
+      calls.push(viaOpenRouter ? `openrouter:${JSON.parse(init.body).model}:${init.headers.Authorization}` : 'gemini');
+      if (viaOpenRouter) return new Response(JSON.stringify({ choices: [{ message: { content: 'from backup' } }] }));
+      return geminiOk
+        ? new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'from gemini' }] } }] }))
+        : new Response(JSON.stringify({ error: { message: 'busy' } }), { status: 503 });
+    });
+    return calls;
+  };
+
+  it('is used only after every Gemini model has failed', async () => {
+    env.OPENROUTER_API_KEY = 'or-key';
+    const calls = fakeProviders(false);
+    expect(await ask()).toEqual({ value: 'from backup', model: env.OPENROUTER_MODEL });
+    expect(calls).toEqual([...activeAi().models.map(() => 'gemini'), `openrouter:${env.OPENROUTER_MODEL}:Bearer or-key`]);
+  });
+
+  it('is not called while Gemini works', async () => {
+    env.OPENROUTER_API_KEY = 'or-key';
+    const calls = fakeProviders(true);
+    expect((await ask()).value).toBe('from gemini');
+    expect(calls).toEqual(['gemini']);
+  });
+
+  it('is off without an OpenRouter key', () => {
+    env.OPENROUTER_API_KEY = '';
+    expect(attemptChain().every((a) => a.provider === 'gemini')).toBe(true);
   });
 });
 

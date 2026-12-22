@@ -67,11 +67,16 @@ const envSchema = z.object({
   // can be switched without a code change.
   AI_PROVIDER: z.enum(['gemini', 'openrouter']).default('gemini'),
   GEMINI_API_KEY: z.string().optional().default(''),
+  // Where AI requests go: the provider itself (default) or an API gateway such as APIMAN. With a
+  // gateway, the *_API_KEY above/below is the gateway's app password, not the provider's own key.
+  GEMINI_BASE_URL: z.string().url().default('https://generativelanguage.googleapis.com'),
+  OPENROUTER_BASE_URL: z.string().url().default('https://openrouter.ai/api'),
   GEMINI_MODEL: z.string().optional().default('gemini-3.5-flash-lite'),
   // Tried in order when the main model fails (quota used up, unavailable, overloaded). Comma-separated.
   GEMINI_FALLBACK_MODELS: z.string().optional().default('gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.8-flash,gemini-3-flash-preview'),
+  // With AI_PROVIDER=gemini, setting this also makes OpenRouter the backup when every Gemini model fails.
   OPENROUTER_API_KEY: z.string().optional().default(''),
-  OPENROUTER_FALLBACK_MODELS: z.string().optional().default(''),
+  OPENROUTER_FALLBACK_MODELS: z.string().optional().default('google/gemini-3.1-flash-lite'),
   // Also send the AI the written case details (investigation findings, root causes, CAPA wording,
   // review/return remarks, rejection reasons), de-identified. Off by default: only titles are sent.
   // Ask AI questions per user per day; 0 (default) means no limit
@@ -80,7 +85,7 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((val) => val === 'true'),
-  OPENROUTER_MODEL: z.string().optional().default('google/gemini-2.5-flash'),
+  OPENROUTER_MODEL: z.string().optional().default('google/gemini-3.5-flash-lite'),
   APP_URL: z.string().default('http://localhost:5173'),
   API_URL: z.string().default('http://localhost:5000'),
   // Number of reverse proxies in front of the API (1 behind Nginx). Needed so rate limits and
