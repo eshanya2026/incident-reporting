@@ -76,7 +76,7 @@ interface ChatStatus {
 }
 
 /**
- * Ask AI. Independent of the Insights page: it loads its own status and always covers every
+ * Ask Melma. Independent of the Insights page: it loads its own status and always covers every
  * incident since the beginning in the user's full scope, whatever period or department the page shows.
  */
 export default function AskAiChat({ onClose }: { onClose?: () => void }) {
@@ -94,9 +94,9 @@ export default function AskAiChat({ onClose }: { onClose?: () => void }) {
             <span className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center">
               <Sparkles className="w-4 h-4 text-white" />
             </span>
-            <h2 className="text-[14px] font-bold">Ask AI</h2>
+            <h2 className="text-[14px] font-bold">Ask Melma</h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close Ask AI" className="p-2 rounded-lg hover:bg-white/15 cursor-pointer">
+          <button type="button" onClick={onClose} aria-label="Close Ask Melma" className="p-2 rounded-lg hover:bg-white/15 cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -104,7 +104,7 @@ export default function AskAiChat({ onClose }: { onClose?: () => void }) {
           {isLoading ? (
             <Loader2 className="w-5 h-5 animate-spin" aria-label="Loading" />
           ) : (
-            errorMessage(error, 'Ask AI is not available right now.')
+            errorMessage(error, 'Ask Melma is not available right now.')
           )}
         </div>
       </section>
@@ -171,8 +171,8 @@ function ChatPanel({
   };
 
   useEffect(() => {
-    trackActivity('AI_CHAT_OPENED', 'Opened Ask AI');
-    return () => trackActivity('AI_CHAT_CLOSED', 'Closed Ask AI');
+    trackActivity('AI_CHAT_OPENED', 'Opened Ask Melma');
+    return () => trackActivity('AI_CHAT_CLOSED', 'Closed Ask Melma');
   }, []);
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState(false);
@@ -275,7 +275,7 @@ function ChatPanel({
             <Sparkles className="w-4 h-4 text-white" />
           </span>
           <div className="min-w-0">
-            <h2 className="text-[14px] font-bold leading-tight">Ask AI</h2>
+            <h2 className="text-[14px] font-bold leading-tight">Ask Melma</h2>
             <p className="text-[11.5px] text-white/75 truncate">
               {scopeLabel} · {coverageLabel}
             </p>
@@ -299,7 +299,7 @@ function ChatPanel({
               type="button"
               onClick={onClose}
               title="Close (Esc)"
-              aria-label="Close Ask AI"
+              aria-label="Close Ask Melma"
               className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/15 cursor-pointer"
             >
               <X className="w-4 h-4" />

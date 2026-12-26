@@ -185,7 +185,7 @@ const describeLookups = (dataset: any): string[] => {
 };
 
 const chatSchema = z.object({
-  /** Conversation id from the Ask AI panel, so the audit log can show whole chats. */
+  /** Conversation id from the Ask Melma panel, so the audit log can show whole chats. */
   threadId: z.string().trim().max(64).optional(),
   messages: z
     .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().trim().min(1).max(CHAT_MAX_CHARS) }))
@@ -195,8 +195,8 @@ const chatSchema = z.object({
 });
 
 /**
- * GET /insights/chat — what Ask AI covers for this user and how many questions are left today.
- * Ask AI is independent of the Insights page: it always covers every incident since the start,
+ * GET /insights/chat — what Ask Melma covers for this user and how many questions are left today.
+ * Ask Melma is independent of the Insights page: it always covers every incident since the start,
  * in the asker's full scope (whole hospital, or their own department), whatever the page shows.
  */
 export const getChatStatus = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -256,7 +256,7 @@ export const chatWithInsights = async (req: Request, res: Response, next: NextFu
       const lookups = describeLookups(dataset);
       const usedFallback = result.model !== (env.AI_PROVIDER === 'openrouter' ? env.OPENROUTER_MODEL : env.GEMINI_MODEL);
       await AiChatLog.create({ ...log, ok: true, aiModel: result.model, usedFallback, answer: result.answer, lookups });
-      await logActivity('AI_QUESTION', `Asked AI: "${question.slice(0, 120)}${question.length > 120 ? '…' : ''}"`, {
+      await logActivity('AI_QUESTION', `Asked Melma: "${question.slice(0, 120)}${question.length > 120 ? '…' : ''}"`, {
         req,
         meta: { threadId: body.threadId, turn: log.turn, question, answer: result.answer, model: result.model, usedFallback, lookups, cited: result.cited.map((c) => c.number) },
       });
@@ -264,7 +264,7 @@ export const chatWithInsights = async (req: Request, res: Response, next: NextFu
     } catch (err: any) {
       logger.error({ err, scopeKey: log.scopeKey }, '❌ AI chat failed');
       await AiChatLog.create({ ...log, ok: false, error: String(err?.message || 'Unknown error').slice(0, 500) });
-      await logActivity('AI_QUESTION_FAILED', `Ask AI could not answer: "${question.slice(0, 120)}"`, {
+      await logActivity('AI_QUESTION_FAILED', `Ask Melma could not answer: "${question.slice(0, 120)}"`, {
         req,
         meta: { threadId: body.threadId, turn: log.turn, question, error: String(err?.message || '').slice(0, 300) },
       });

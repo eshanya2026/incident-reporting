@@ -477,7 +477,7 @@ export const forceEndSession = async (req: Request, res: Response, next: NextFun
   }
 };
 
-/** GET /audit/ai-chats — Ask AI conversations, grouped by chat, with the verbatim dialogue. */
+/** GET /audit/ai-chats — Ask Melma conversations, grouped by chat, with the verbatim dialogue. */
 export const getAuditAiChats = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const f = parseFilters(req);

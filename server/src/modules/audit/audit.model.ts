@@ -11,7 +11,7 @@ export const AUDIT_CATEGORIES = [
   'report', // incidents opened, reports register viewed, attachments opened
   'whatsapp', // WhatsApp messages sent / failed, test sends
   'export', // PDF and CSV downloads
-  'ai', // Ask AI questions and answers, AI insights
+  'ai', // Ask Melma questions and answers, AI insights
   'settings', // departments, wards, categories, roles & access, WhatsApp templates
   'users', // user accounts: create, update, password resets, forced sign-outs
   'audit', // audit log opened and exported

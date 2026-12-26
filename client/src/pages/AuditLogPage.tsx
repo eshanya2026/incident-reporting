@@ -66,7 +66,7 @@ const CATEGORIES = [
   { key: 'report', label: 'Reports & files', color: '#16A34A' },
   { key: 'whatsapp', label: 'WhatsApp', color: '#10B981' },
   { key: 'export', label: 'Downloads', color: '#7C3AED' },
-  { key: 'ai', label: 'Ask AI', color: '#EC4899' },
+  { key: 'ai', label: 'Ask Melma', color: '#EC4899' },
   { key: 'settings', label: 'Settings', color: '#F97316' },
   { key: 'users', label: 'Users', color: '#92400E' },
   { key: 'audit', label: 'Audit', color: '#0EA5E9' },
@@ -499,7 +499,7 @@ export default function AuditLogPage() {
         <Kpi label="Incident actions" value={summary?.incidentActions ?? '—'} hint="Reported, assigned, reviewed…" icon={ClipboardList} tone="#7A2430" />
         <Kpi label="WhatsApp sent" value={summary?.whatsappSent ?? '—'} hint={summary ? `${summary.whatsappFailed} failed` : undefined} icon={MessageCircle} tone="#10B981" alert={Boolean(summary?.whatsappFailed) && !summary?.whatsappSent} />
         <Kpi label="PDFs opened" value={summary?.pdfsOpened ?? '—'} hint={summary ? `${summary.downloads} downloads in all` : undefined} icon={FileText} tone="#7C3AED" />
-        <Kpi label="Ask AI questions" value={summary?.aiQuestions ?? '—'} icon={Sparkles} tone="#EC4899" />
+        <Kpi label="Ask Melma questions" value={summary?.aiQuestions ?? '—'} icon={Sparkles} tone="#EC4899" />
         <Kpi label="Failed sign-ins" value={summary?.failedSignIns ?? '—'} hint="Wrong password, unknown user, locked" icon={ShieldAlert} tone="#2563EB" alert={(summary?.failedSignIns ?? 0) > 0} />
       </div>
         </>
@@ -776,7 +776,7 @@ export default function AuditLogPage() {
           {chatsQ.isLoading ? (
             loadingSpinner
           ) : chats.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200"><EmptyState message="No Ask AI conversations in this window." /></div>
+            <div className="bg-white rounded-2xl border border-slate-200"><EmptyState message="No Ask Melma conversations in this window." /></div>
           ) : (
             chats.map((t, idx) => {
               const key = `${t.threadId ?? 'single'}-${idx}`;

@@ -8,7 +8,7 @@ import { Department } from '../departments/department.model.js';
 import { InsightScope, deidentify } from './insightFacts.js';
 import { env } from '../../config/env.js';
 
-// The full case record "Ask AI" answers from: every incident in scope with its timings, severity
+// The full case record "Ask Melma" answers from: every incident in scope with its timings, severity
 // history, assignments, investigations, RCA, CAPA, reviews, closure and risk score, plus complete
 // aggregate tables (so counts stay right even when the case list is capped), the hospital rules the
 // figures are judged against, and an explicit list of what the system does not record.
@@ -647,7 +647,7 @@ const scopeFilterOf = (scope: InsightScope): Record<string, any> => {
   return deptOid ? { $or: [{ departmentId: deptOid }, { notifiedDepartmentIds: deptOid }] } : {};
 };
 
-/** How much Ask AI covers for a scope: every incident since the first one. */
+/** How much Ask Melma covers for a scope: every incident since the first one. */
 export const chatCoverage = async (scope: InsightScope): Promise<{ incidents: number; since: string | null }> => {
   const filter = scopeFilterOf(scope);
   const [incidents, first] = await Promise.all([

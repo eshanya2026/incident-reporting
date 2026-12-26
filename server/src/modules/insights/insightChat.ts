@@ -3,7 +3,7 @@ import { InsightScope, scopeLabelOf } from './insightFacts.js';
 import { ChatTurn, generateReply } from './aiClient.js';
 import { env } from '../../config/env.js';
 
-// "Ask AI" (floating chat on the AI Insights page): answers free-form questions about every
+// "Ask Melma" (floating chat on the AI Insights page): answers free-form questions about every
 // incident in the asker's scope since the beginning, from the case dataset in chatDataset.ts. It
 // is independent of the Insights page's period, department filter and figures. Only incident
 // numbers from the asker's own scope are turned into links in the answer.
@@ -25,7 +25,7 @@ export interface IAiChatLog extends Document {
   aiModel?: string;
   /** True when a fallback model answered because the main one failed. */
   usedFallback?: boolean;
-  /** One chat conversation in the Ask AI panel (sent by the app; turns share it). */
+  /** One chat conversation in the Ask Melma panel (sent by the app; turns share it). */
   threadId?: string;
   /** Question number within the conversation (1 = opening question). */
   turn?: number;

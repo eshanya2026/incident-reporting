@@ -207,13 +207,13 @@ export default function AiInsightsPage() {
 
       {isLoading && <PageSkeleton />}
 
-      {/* ---- Floating "Ask AI" chat: independent of this page's period, department and figures ---- */}
+      {/* ---- Floating "Ask Melma" chat: independent of this page's period, department and figures ---- */}
       <>
         {chatOpen && (
           <div
             className="fixed z-50 inset-x-3 bottom-24 top-24 sm:inset-x-auto sm:top-auto sm:right-6 sm:w-[420px] sm:h-[min(640px,calc(100vh-8rem))]"
             role="dialog"
-            aria-label="Ask AI about your incidents"
+            aria-label="Ask Melma about your incidents"
           >
             <AskAiChat onClose={() => setChatOpen(false)} />
           </div>
@@ -222,12 +222,12 @@ export default function AiInsightsPage() {
           type="button"
           onClick={() => setChatOpen((o) => !o)}
           aria-expanded={chatOpen}
-          aria-label={chatOpen ? 'Close Ask AI' : 'Ask AI about your incidents'}
+          aria-label={chatOpen ? 'Close Ask Melma' : 'Ask Melma about your incidents'}
           className="fixed z-50 bottom-6 right-4 sm:right-6 inline-flex items-center gap-2 h-14 pl-4 pr-5 rounded-full brand-gradient text-white font-bold text-[14px] shadow-[0_12px_28px_-8px_rgba(92,26,34,0.65)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
           style={{ marginBottom: 'env(safe-area-inset-bottom, 0px)' }}
         >
           {chatOpen ? <X className="w-5 h-5" /> : <Sparkles className="w-5 h-5" />}
-          <span>{chatOpen ? 'Close' : 'Ask AI'}</span>
+          <span>{chatOpen ? 'Close' : 'Ask Melma'}</span>
         </button>
       </>
 
