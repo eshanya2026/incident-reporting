@@ -119,6 +119,10 @@ services:
       OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-google/gemini-3.5-flash-lite}
       OPENROUTER_FALLBACK_MODELS: ${OPENROUTER_FALLBACK_MODELS:-google/gemini-3.1-flash-lite}
+      # Voice questions in Ask Melma (optional; without a key the microphone button is hidden)
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_BASE_URL: ${SARVAM_BASE_URL:-https://api.sarvam.ai}
+      SARVAM_STT_MODEL: ${SARVAM_STT_MODEL:-saaras:v4}
     volumes:
       - uploads_data:/app/uploads
     depends_on:

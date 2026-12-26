@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { chatWithInsights, getChatStatus, getInsights, regenerateInsights } from './insight.controller.js';
+import { chatWithInsights, getChatStatus, getInsights, receiveRecording, regenerateInsights, transcribeQuestion } from './insight.controller.js';
 import { authenticate } from '../../middleware/authenticate.js';
 
 const router = Router();
@@ -11,5 +11,6 @@ router.get('/', getInsights);
 router.post('/regenerate', regenerateInsights);
 router.get('/chat', getChatStatus);
 router.post('/chat', chatWithInsights);
+router.post('/chat/voice', receiveRecording, transcribeQuestion);
 
 export default router;

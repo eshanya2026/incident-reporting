@@ -3,9 +3,10 @@ import { trackActivity } from '../../lib/activityTracker';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { Sparkles, Send, Loader2, RotateCcw, AlertTriangle, MessageSquarePlus, X } from 'lucide-react';
+import { Sparkles, Send, Loader2, RotateCcw, AlertTriangle, MessageSquarePlus, Mic, Square, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { errorMessage } from '../../lib/useAction';
+import { MAX_RECORDING_SECONDS, canRecordVoice, useVoiceRecorder } from '../../lib/useVoiceRecorder';
 
 interface ChatMessage {
   role: 'user' | 'assistant';
@@ -66,6 +67,8 @@ function AnswerText({ text, cited = [] }: { text: string; cited?: ChatMessage['c
 
 interface ChatStatus {
   enabled: boolean;
+  /** Spoken questions are set up on the server. */
+  voice?: boolean;
   scope: { kind: 'HOSPITAL' | 'DEPARTMENT'; key: string; label: string };
   coverage: { incidents: number; since: string | null };
   /** null when there is no daily limit */
@@ -121,6 +124,7 @@ export default function AskAiChat({ onClose }: { onClose?: () => void }) {
       coverageLabel={coverage}
       hospitalWide={status.scope.kind === 'HOSPITAL'}
       enabled={status.enabled}
+      voiceEnabled={Boolean(status.voice) && canRecordVoice()}
       remainingToday={status.remainingToday ?? undefined}
       dailyLimit={status.dailyLimit ?? undefined}
       patientDetails={Boolean(status.patientDetails)}
@@ -135,6 +139,7 @@ function ChatPanel({
   coverageLabel,
   hospitalWide,
   enabled,
+  voiceEnabled,
   remainingToday,
   dailyLimit,
   patientDetails,
@@ -146,6 +151,7 @@ function ChatPanel({
   coverageLabel: string;
   hospitalWide: boolean;
   enabled: boolean;
+  voiceEnabled: boolean;
   remainingToday?: number;
   dailyLimit?: number;
   patientDetails: boolean;
@@ -230,6 +236,7 @@ function ChatPanel({
     const conversation = [...history.filter((m) => !m.error), { role: 'user' as const, content: text }];
     setMessages(conversation);
     setDraft('');
+    setVoiceError('');
     setPending(true);
     try {
       const res: any = await api.post('/insights/chat', {
@@ -253,6 +260,35 @@ function ChatPanel({
     }
   };
 
+  const [transcribing, setTranscribing] = useState(false);
+  const [voiceError, setVoiceError] = useState('');
+  // A spoken question is asked straight away; if something was already typed, it is added to that instead
+  const onRecorded = async (clip: Blob) => {
+    setTranscribing(true);
+    try {
+      const form = new FormData();
+      form.append('audio', clip, 'question');
+      const res: any = await api.post('/insights/chat/voice', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+      if (!mountedRef.current) return;
+      if (draft.trim()) setDraft(`${draft.trim()} ${res.data.text}`.slice(0, 2000));
+      else void send(res.data.text);
+    } catch (err) {
+      setVoiceError(errorMessage(err, 'Voice is not available right now. Please type your question.'));
+    } finally {
+      setTranscribing(false);
+    }
+  };
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  const recorder = useVoiceRecorder((clip) => void onRecorded(clip), setVoiceError);
+  const recording = recorder.state === 'recording';
+  const voiceBusy = recorder.state !== 'idle' || transcribing;
+
   const retry = () => {
     const lastQuestionIndex = messages.map((m) => m.role).lastIndexOf('user');
     if (lastQuestionIndex === -1) return;
@@ -260,7 +296,7 @@ function ChatPanel({
   };
 
   const outOfQuestions = remaining !== undefined && remaining <= 0;
-  const canAsk = enabled && !pending && !outOfQuestions;
+  const canAsk = enabled && !pending && !outOfQuestions && !voiceBusy;
   const suggestions = [
     ...(patientDetails ? ['What happened to patient Murugan last month?'] : []),
     ...(hospitalWide ? HOSPITAL_SUGGESTIONS : DEPARTMENT_SUGGESTIONS),
@@ -286,7 +322,7 @@ function ChatPanel({
             <button
               type="button"
               onClick={() => setMessages([])}
-              disabled={pending}
+              disabled={pending || voiceBusy}
               title="Start a new chat"
               aria-label="Start a new chat"
               className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/15 disabled:opacity-50 cursor-pointer"
@@ -397,10 +433,20 @@ function ChatPanel({
 
       {/* Composer */}
       <div className="border-t border-slate-100 px-4 sm:px-5 py-3.5 space-y-2 bg-white">
+        {recording && (
+          <p className="text-[12px] font-semibold text-red-700 tabular-nums">
+            Recording {recorder.seconds}s of {MAX_RECORDING_SECONDS}s
+          </p>
+        )}
+        {voiceError && (
+          <p role="alert" className="text-[12.5px] text-red-700">
+            {voiceError}
+          </p>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void send(draft);
+            if (canAsk) void send(draft);
           }}
           className="flex items-end gap-2"
         >
@@ -415,21 +461,52 @@ function ChatPanel({
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                void send(draft);
+                if (canAsk) void send(draft);
               }
             }}
             rows={Math.min(5, Math.max(1, draft.split('\n').length))}
             maxLength={2000}
             disabled={!enabled || outOfQuestions}
+            readOnly={voiceBusy}
             placeholder={
               !enabled
                 ? 'AI is not switched on'
                 : outOfQuestions
                   ? "You've used today's questions"
-                  : 'Ask about incidents, departments, trends…'
+                  : recording
+                    ? 'Listening…'
+                    : transcribing
+                      ? 'Reading your voice…'
+                      : voiceEnabled
+                        ? 'Type or tap the mic…'
+                        : 'Ask about incidents, departments, trends…'
             }
             className="flex-1 resize-none px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#7A2430] focus:ring-2 focus:ring-[#7A2430]/15 text-[14px] leading-relaxed outline-none transition disabled:opacity-60"
           />
+          {voiceEnabled && (
+            <button
+              type="button"
+              onClick={() => {
+                setVoiceError('');
+                if (recording) recorder.stop();
+                else void recorder.start();
+              }}
+              disabled={!recording && !canAsk}
+              aria-label={recording ? 'Stop recording' : 'Ask by voice'}
+              title={recording ? 'Stop recording' : 'Ask by voice, in Tamil, English or another Indian language'}
+              className={`h-11 w-11 shrink-0 rounded-xl border flex items-center justify-center transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                recording ? 'bg-red-600 border-red-600 text-white animate-pulse' : 'bg-white border-slate-200 text-[#7A2430] hover:bg-[#FAF3EC]'
+              }`}
+            >
+              {recording ? (
+                <Square className="w-4 h-4 fill-current" />
+              ) : transcribing || recorder.state === 'starting' ? (
+                <Loader2 className="w-[18px] h-[18px] animate-spin" />
+              ) : (
+                <Mic className="w-[18px] h-[18px]" />
+              )}
+            </button>
+          )}
           <button
             type="submit"
             disabled={!canAsk || !draft.trim()}

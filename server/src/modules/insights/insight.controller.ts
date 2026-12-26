@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
+import multer from 'multer';
 import { z } from 'zod';
 import { AiInsight } from './insight.model.js';
 import {
@@ -15,6 +16,7 @@ import {
 import { writeNarrative } from './insightNarrative.js';
 import { activeAi, aiEnabled, isQuotaError } from './aiClient.js';
 import { AiChatLog, CHAT_DAILY_LIMIT, CHAT_MAX_CHARS, CHAT_MAX_TURNS, answerQuestion } from './insightChat.js';
+import { isSupportedAudio, speechEnabled, transcribe } from './speech.js';
 import { chatCoverage, loadChatDataset } from './chatDataset.js';
 import { Department } from '../departments/department.model.js';
 import { AppError } from '../../common/errors/appError.js';
@@ -204,12 +206,38 @@ export const getChatStatus = async (req: Request, res: Response, next: NextFunct
     const scope = await resolveScope(req.user!);
     sendSuccess(res, {
       enabled: aiEnabled(),
+      voice: aiEnabled() && speechEnabled(),
       scope: { kind: scope.kind, key: scopeKeyOf(scope), label: scopeLabelOf(scope) },
       coverage: await chatCoverage(scope),
       dailyLimit: CHAT_DAILY_LIMIT > 0 ? CHAT_DAILY_LIMIT : null,
       patientDetails: hasPermission(req.user, PERMISSIONS.INSIGHTS_PATIENT_DETAILS),
       remainingToday: await chatRemainingToday(req.user!.userId),
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// 28 seconds of speech is well under 1 MB in any browser's format; kept in memory only
+const recordingUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024, files: 1 } }).single('audio');
+
+export const receiveRecording = (req: Request, res: Response, next: NextFunction): void => {
+  recordingUpload(req, res, (err: unknown) =>
+    next(err instanceof multer.MulterError ? AppError.badRequest('That recording could not be used. Please keep it under 30 seconds.') : err)
+  );
+};
+
+/** POST /insights/chat/voice (audio) — turns a spoken question into text; asking it is a separate POST /insights/chat. */
+export const transcribeQuestion = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    await resolveScope(req.user!); // same access as the chat itself
+    if (!aiEnabled() || !speechEnabled()) throw AppError.badRequest('Voice questions are not configured on this server');
+    if (!req.file?.size || !isSupportedAudio(req.file.mimetype)) throw AppError.badRequest('No usable recording was received');
+    if ((await chatRemainingToday(req.user!.userId)) === 0) {
+      throw new AppError(`You've reached today's limit of ${CHAT_DAILY_LIMIT} questions. It resets tomorrow.`, 429, 'CHAT_LIMIT');
+    }
+    const text = await transcribe(req.file.buffer, req.file.mimetype);
+    sendSuccess(res, { text: text.slice(0, CHAT_MAX_CHARS) }, 'Transcribed');
   } catch (error) {
     next(error);
   }

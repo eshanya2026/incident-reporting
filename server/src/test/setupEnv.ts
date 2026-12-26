@@ -19,6 +19,8 @@ const pin: Record<string, string> = {
   GEMINI_BASE_URL: 'https://generativelanguage.googleapis.com',
   OPENROUTER_API_KEY: '',
   OPENROUTER_BASE_URL: 'https://openrouter.ai/api',
+  SARVAM_API_KEY: '',
+  SARVAM_BASE_URL: 'https://api.sarvam.ai',
   JWT_ACCESS_SECRET: 'test-access-secret-not-for-production',
   JWT_REFRESH_SECRET: 'test-refresh-secret-not-for-production',
   TRUST_PROXY: '0',

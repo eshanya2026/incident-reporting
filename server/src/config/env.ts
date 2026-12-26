@@ -86,6 +86,11 @@ const envSchema = z.object({
     .optional()
     .transform((val) => val === 'true'),
   OPENROUTER_MODEL: z.string().optional().default('google/gemini-3.5-flash-lite'),
+  // Voice questions in Ask Melma, through Sarvam AI speech-to-text (https://sarvam.ai). Blank hides the
+  // microphone button. SARVAM_BASE_URL may be a gateway, as for the AI providers above.
+  SARVAM_API_KEY: z.string().trim().optional().default(''),
+  SARVAM_BASE_URL: z.string().url().default('https://api.sarvam.ai'),
+  SARVAM_STT_MODEL: z.string().optional().default('saaras:v4'),
   APP_URL: z.string().default('http://localhost:5173'),
   API_URL: z.string().default('http://localhost:5000'),
   // Number of reverse proxies in front of the API (1 behind Nginx). Needed so rate limits and
