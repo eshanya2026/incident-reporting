@@ -170,6 +170,9 @@ export const PRIORITY_DEADLINE_LABEL: Record<IncidentPriority, string> = {
   EXTREMELY_LOW: '7 days',
 };
 
+/** Shown for a department whose CAPA text is saved but which has not yet pressed "Submit for review". */
+export const CAPA_SAVED_LABEL = 'CAPA saved, not submitted';
+
 export const idOf = (value: any): string | undefined => {
   if (!value) return undefined;
   if (typeof value === 'object') return value._id ? String(value._id) : undefined;

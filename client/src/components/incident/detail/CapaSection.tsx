@@ -113,7 +113,7 @@ export default function CapaSection({
     );
     if (ok) {
       setEditing(false);
-      toast.success('CAPA saved successfully');
+      toast.success('CAPA saved. Now submit it to Quality below.');
     }
   };
 
@@ -251,6 +251,13 @@ export default function CapaSection({
                 ))}
               </div>
             </div>
+          )}
+
+          {/* Saving is not submitting: say what is left. A sent-back CAPA is OPEN until it is saved again. */}
+          {editable && hasSaved && myCapas.every((c) => c.status !== 'OPEN') && (
+            <Notice tone="warning">
+              <strong>Saved. Now submit it to Quality below.</strong> Quality can’t review it until you press “Submit for review”.
+            </Notice>
           )}
         </div>
       )}

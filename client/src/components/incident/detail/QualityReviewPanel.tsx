@@ -4,7 +4,7 @@ import { ClipboardCheck, CheckCircle2, Undo2, GitBranch, AlertCircle, UserCheck,
 import dayjs from 'dayjs';
 import { api } from '../../../lib/api';
 import { useAction } from '../../../lib/useAction';
-import { idOf, LIKELIHOOD_LABELS, RISK_SEVERITY_LABELS, RISK_BAND_META, riskBandFor } from '../../../lib/incidentMeta';
+import { CAPA_SAVED_LABEL, idOf, LIKELIHOOD_LABELS, RISK_SEVERITY_LABELS, RISK_BAND_META, riskBandFor } from '../../../lib/incidentMeta';
 import { Button, Card, Notice, inputClass, labelClass, IconInput } from '../../ui/primitives';
 import { SearchableSelect } from '../../ui/SearchableSelect';
 
@@ -236,9 +236,10 @@ export default function QualityReviewPanel({
         <div className="flex flex-wrap gap-1.5">
           {departmentProgress.map((p) => {
             const meta = STAGE_META[p.stage] || STAGE_META.INVESTIGATING;
+            const capaSaved = p.stage === 'CAPA' && capas.some((c) => idOf(c.ownerDepartmentId) === p.departmentId);
             return (
               <span key={p.departmentId} className={`text-[11.5px] font-semibold px-2 py-0.5 rounded-full border ${meta.classes}`}>
-                {p.name || 'Department'}: {meta.label}
+                {p.name || 'Department'}: {capaSaved ? CAPA_SAVED_LABEL : meta.label}
               </span>
             );
           })}

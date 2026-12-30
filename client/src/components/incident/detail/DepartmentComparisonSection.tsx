@@ -3,6 +3,7 @@ import { Columns3, Microscope, Paperclip, Undo2 } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { Card } from '../../ui/primitives';
 import { openAttachment } from '../../../lib/files';
+import { CAPA_SAVED_LABEL } from '../../../lib/incidentMeta';
 import { toast } from '../../../store/useToastStore';
 
 const idOf = (v: any): string | undefined => (v ? (v._id ?? v).toString() : undefined);
@@ -102,7 +103,7 @@ export default function DepartmentComparisonSection({
                 const meta = stage ? STAGE_META[stage] : null;
                 return meta ? (
                   <span className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full border ${meta.classes}`}>
-                    {meta.label}
+                    {stage === 'CAPA' && deptCapas.length > 0 ? CAPA_SAVED_LABEL : meta.label}
                   </span>
                 ) : null;
               })()}
