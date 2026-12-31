@@ -25,9 +25,9 @@ const STAGE_META: Record<string, { label: string; classes: string }> = {
 };
 
 /**
- * Quality's side-by-side view of every involved department's investigation and CAPA, once more
- * than one department is working the same incident — each writes its own, so this is the one
- * screen that compares them together instead of hunting through each department's own section.
+ * What each department wrote — investigation and CAPA — for everyone who follows the incident
+ * without working it (Quality, Admin, Super Admin, intimated people). With several departments they
+ * are compared side by side; with one, this is the only place these viewers can read its work.
  * Read-only: accepting or returning a department happens in the Quality review panel below.
  */
 export default function DepartmentComparisonSection({
@@ -64,13 +64,16 @@ export default function DepartmentComparisonSection({
     }
   }
 
-  if (departments.length < 2) return null;
+  if (departments.length === 0) return null;
+  const several = departments.length > 1;
 
   return (
-    <Card title="Department comparison — Investigation & CAPA" icon={Columns3}>
-      <p className="text-[13px] text-clinicalText-secondary -mt-2">
-        {departments.length} departments are working this incident. Each writes its own investigation and CAPA, compared here.
-      </p>
+    <Card title={several ? 'Department comparison — Investigation & CAPA' : 'Investigation & CAPA'} icon={Columns3}>
+      {several && (
+        <p className="text-[13px] text-clinicalText-secondary -mt-2">
+          {departments.length} departments are working this incident. Each writes its own investigation and CAPA, compared here.
+        </p>
+      )}
       <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
         {departments.map((dept: any) => {
           const deptId = idOf(dept);

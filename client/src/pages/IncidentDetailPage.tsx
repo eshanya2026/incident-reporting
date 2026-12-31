@@ -166,9 +166,13 @@ export default function IncidentDetailPage() {
     actions.includes('RETURN_TO_QUALITY') ||
     (isRcaRequested && canPerformRca);
 
-  // Quality/Admin/RCA Head: not working the incident directly, so they get the side-by-side
-  // comparison of every department's investigation and CAPA instead of a single department's view.
-  const canReviewComparison = !canWorkIncident && hasPermission(user, 'investigation.read') && hasPermission(user, 'capa.read');
+  // Quality/Admin/RCA Head: not working the incident directly, so they get every department's
+  // investigation and CAPA together (one department or several) instead of the working sections.
+  const canReviewComparison =
+    !canWorkIncident &&
+    hasPermission(user, 'investigation.read') &&
+    hasPermission(user, 'capa.read') &&
+    INVESTIGATION_STAGES.includes(status);
 
   const confirmedSeverity = !isStaff && !NOT_YET_ASSIGNED.includes(status);
   const severityChanged = confirmedSeverity && incident.initialSeverity && incident.initialSeverity !== incident.severity;
@@ -357,7 +361,9 @@ export default function IncidentDetailPage() {
         )}
 
         {/* Investigation findings */}
-        <InvestigationSection incident={incident} investigation={investigation} rca={rca} editable={workEditable} />
+        {!canReviewComparison && (
+          <InvestigationSection incident={incident} investigation={investigation} rca={rca} editable={workEditable} />
+        )}
 
         {/* CAPA actions — a working department sees and edits its own CAPA once its investigation is
             complete; after it submits, it stays visible read-only. (Reviewers use the comparison below.) */}
@@ -380,8 +386,8 @@ export default function IncidentDetailPage() {
           </Notice>
         )}
 
-        {/* Quality's comparison of every involved department's investigation and CAPA */}
-        {canReviewComparison && INVESTIGATION_STAGES.includes(status) && (
+        {/* Every department's investigation and CAPA, for those reviewing or following the incident */}
+        {canReviewComparison && (
           <DepartmentComparisonSection incident={incident} capas={capas} departmentProgress={departmentProgress} />
         )}
 
